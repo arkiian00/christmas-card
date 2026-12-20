@@ -375,7 +375,7 @@
   replay.addEventListener('click', () => {
     interactive = false; opened = false;
     Object.values(S).forEach(s => { s.x = s.t = s.v = 0; });
-    resetZoomState(); pts.clear(); pinch = null; pointer = null;
+    resetZoomState(); pts.clear(); pinch = null; pointer = null; pos.x = pos.y = 0;
     card.style.transform = ''; cardShadow.style.transform = '';
     parts.forEach(p => p.getAnimations().forEach(a => a.cancel()));
     flap.getAnimations().forEach(a => a.cancel());
@@ -398,13 +398,15 @@
   const resetZoomState = () => { S.zoom.x = S.zoom.t = 1; S.zoom.v = 0; S.px.x = S.px.t = S.py.x = S.py.t = 0; };
   resetZoomState();
   let pointer = null, lastTap = { t:0, x:0, y:0 };
+  const pos = { x:0, y:0 };      // where the card was left: it stays there after you let go
   const gyro = { x:0, y:0, on:false };
   const MAX_TILT = 22, MIN_ZOOM = 1, MAX_ZOOM = 4;
   const pts = new Map();        // every finger currently down: id -> {x, y}
   let pinch = null;             // two-finger gesture state
 
   function rel(e){
-    const r = holder.getBoundingClientRect();
+    const h = holder.getBoundingClientRect();
+    const r = { left:h.left + S.x.x, top:h.top + S.y.x, width:h.width, height:h.height };
     return { nx: ((e.clientX - r.left)/r.width)*2 - 1, ny: ((e.clientY - r.top)/r.height)*2 - 1,
              px: (e.clientX - r.left)/r.width*100, py: (e.clientY - r.top)/r.height*100 };
   }
@@ -412,7 +414,12 @@
   const rubber = (d, lim) => lim * Math.tanh(d / (lim*1.6));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const zoomed = () => S.zoom.t > 1.02;
-  const centre = () => { const r = holder.getBoundingClientRect(); return { x: r.left + r.width/2, y: r.top + r.height/2 }; };
+  const centre = () => { const r = holder.getBoundingClientRect(); return { x: r.left + r.width/2 + pos.x, y: r.top + r.height/2 + pos.y }; };
+  // keep the card's centre on screen (with a 40px margin)
+  function clampPos(x, y){
+    const r = holder.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
+    return [clamp(x, 40 - cx, innerWidth - 40 - cx), clamp(y, 40 - cy, innerHeight - 40 - cy)];
+  }
   // keep the enlarged card from being dragged completely off screen
   function clampPan(x, y, z){
     const mx = holder.offsetWidth*(z - 1)/2 + 40, my = holder.offsetHeight*(z - 1)/2 + 40;
@@ -431,7 +438,7 @@
     S.zoom.t = z; S.px.t = x; S.py.t = y;
   }
   function resetZoom(){ S.zoom.t = 1; S.px.t = 0; S.py.t = 0; }
-  const stopTilt = () => { S.x.t = S.y.t = S.rx.t = S.ry.t = 0; S.glare.t = 0; };
+  const stopTilt = () => { S.x.t = pos.x; S.y.t = pos.y; S.rx.t = S.ry.t = 0; S.glare.t = 0; };
 
   function startPinch(){
     const [a, b] = [...pts.values()], c = centre();
@@ -483,10 +490,8 @@
     const nx = Math.max(-1.3, Math.min(1.3, p.nx)), ny = Math.max(-1.3, Math.min(1.3, p.ny));
     S.ry.t =  nx * MAX_TILT;
     S.rx.t = -ny * MAX_TILT;
-    S.x.t = rubber(e.clientX - pointer.sx, 90);
-    // dragging down follows the finger until the card's centre reaches the screen centre, then gets stiff
-    const dy = e.clientY - pointer.sy, toMid = Math.max(90, innerHeight/2 - centre().y);
-    S.y.t = dy > 0 ? (dy <= toMid ? dy : toMid + rubber(dy - toMid, 40)) : rubber(dy, 90);
+    // the card follows the finger anywhere on screen
+    [S.x.t, S.y.t] = clampPos(pos.x + e.clientX - pointer.sx, pos.y + e.clientY - pointer.sy);
     setGlare(p.px, p.py);
   }
   function release(e){
@@ -509,8 +514,9 @@
         lastTap.t = 0;
       } else lastTap = { t:now, x:e.clientX, y:e.clientY };
     } else if (pointer.moved && pointer.mode === 'tilt'){
-      const dx = e.clientX - pointer.sx;
-      if (Math.abs(dx) > 120 && now - pointer.t < 450) doFlip(Math.sign(dx));
+      const dx = e.clientX - pointer.sx, dy = e.clientY - pointer.sy;
+      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy)*2 && now - pointer.t < 300) doFlip(Math.sign(dx));
+      else { pos.x = S.x.t; pos.y = S.y.t; }       // dropped: stay here
     }
     if (pointer.mode === 'pan') settleZoom();
     pointer = null;
@@ -587,7 +593,7 @@
       const back = Math.cos(S.flip.x * Math.PI / 180) < 0;
       if (back !== lastBack){ keepF.style.pointerEvents = back ? 'none' : 'auto'; keepB.style.pointerEvents = back ? 'auto' : 'none'; lastBack = back; }
       cardShadow.style.transform =
-        `translate(${S.x.x*.6 + S.px.x - ry*.9}px, ${S.y.x*.6 + S.py.x + 18*S.zoom.x + rx*.6 + lift*.3}px) rotate(${rz}deg) scale(${S.zoom.x*(1 - lift/600)})`;
+        `translate(${S.x.x + S.px.x - ry*.9}px, ${S.y.x + S.py.x + 18*S.zoom.x + rx*.6 + lift*.3}px) rotate(${rz}deg) scale(${S.zoom.x*(1 - lift/600)})`;
       const g = Math.max(S.glare.x, gyro.on ? 0.3 : 0.15);
       glares.forEach(el => el.style.setProperty('--go', g.toFixed(3)));
       if (!pointer) setGlare(50 + ry*2, 30 - rx*2);
