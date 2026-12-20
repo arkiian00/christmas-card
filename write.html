@@ -291,7 +291,7 @@
   // New letter: the envelope opens and a blank card comes out, writing side up
   async function newLetter(){
     state = 'busy'; send.disabled = true;
-    letter.value = ''; lastGood = '';
+    letter.value = ''; lastGood = ''; centerText();
     try { localStorage.removeItem(DRAFT); } catch (_) {}
     const g = geo();
 
@@ -327,19 +327,37 @@
   // ---------- Writing ----------
   try { letter.value = localStorage.getItem(DRAFT) || ''; } catch (_) {}
 
+  // text grows from the middle of the writing area: pad the top by half the free space.
+  // Measured with the box collapsed, so scrollHeight is the text's own height.
+  function textHeight(){
+    const { paddingTop, bottom, height } = letter.style;
+    letter.style.paddingTop = '0'; letter.style.bottom = 'auto'; letter.style.height = '0';
+    const h = letter.scrollHeight;
+    Object.assign(letter.style, { paddingTop, bottom, height });
+    return h;
+  }
+  function centerText(){
+    const free = letter.offsetHeight - textHeight();
+    letter.style.paddingTop = Math.max(0, free / 2) + 'px';
+    return free >= -1;
+  }
+
   // the message must fit on the card: undo any input that would overflow it
   let lastGood = letter.value;
   letter.addEventListener('input', () => {
-    if (letter.scrollHeight > letter.clientHeight + 1){
+    if (!centerText()){
       const pos = letter.selectionStart - (letter.value.length - lastGood.length);
       letter.value = lastGood;
       letter.setSelectionRange(pos, pos);
+      centerText();
       flash('엽서에 더 이상 쓸 공간이 없어요');
       return;
     }
     lastGood = letter.value;
     try { localStorage.setItem(DRAFT, letter.value); } catch (_) {}
   });
+  centerText();
+  addEventListener('resize', centerText);
 
   // UTF-8 safe base64url, so Korean and emoji survive the link
   const encode = s => {
