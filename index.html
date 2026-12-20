@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#000000">
 <title>Merry Christmas</title>
 <style>
+  /* Korean letters use ZEN SERIF (OA Entertainment, free font); Latin stays Times-style */
+  @font-face{
+    font-family:"Zen Hangul"; font-display:swap;
+    src:url("assets/fonts/ZEN-SERIF-Regular.otf") format("opentype");
+    unicode-range:U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF;
+  }
   :root{
     --cardW: min(84vw, 540px);
     --cardH: calc(var(--cardW) / 1.4097);
@@ -91,7 +97,7 @@
   /* the sender's letter: same box and type as on the writing page (write.html) */
   .message{
     position:absolute; left:13%; right:13%; top:21%; bottom:18%;
-    font-family:"Times Newer Roman", "Times New Roman", Times, serif;
+    font-family:"Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif;
     color:#4d4446; font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;
     white-space:pre-wrap; overflow-wrap:anywhere; overflow:hidden; pointer-events:none;
     display:flex; flex-direction:column; justify-content:center;   /* grows from the middle, like on write.html */

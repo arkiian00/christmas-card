@@ -6,6 +6,12 @@
 <meta name="theme-color" content="#000000">
 <title>Write a Christmas Card</title>
 <style>
+  /* Korean letters use ZEN SERIF (OA Entertainment, free font); Latin stays Times-style */
+  @font-face{
+    font-family:"Zen Hangul"; font-display:swap;
+    src:url("assets/fonts/ZEN-SERIF-Regular.otf") format("opentype");
+    unicode-range:U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF;
+  }
   /* Card and button follow Figma frame 42:14 (692 × 1498). 1u = one Figma pixel, scaled to the phone width. */
   :root{
     color-scheme: dark;
@@ -14,7 +20,7 @@
     --cardH: calc(434 * var(--u));
     --envW: calc(var(--cardW) * 1.12);
     --envH: calc((var(--envW) - 4mm) / 1.4097 + 4mm);   /* same envelope as the shared screen */
-    --serif: "Times Newer Roman", "Times New Roman", Times, serif;
+    --serif: "Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif;
     --placeholder: #adadad;
     --ink: #4d4446;
   }
@@ -336,7 +342,17 @@
     Object.assign(letter.style, { paddingTop, bottom, height });
     return h;
   }
+  // empty card: left-align from where the centred placeholder starts, so the caret sits right before its "W"
+  const ruler = document.createElement('canvas').getContext('2d');
+  function placeCaret(){
+    if (letter.value){ letter.style.textAlign = ''; letter.style.paddingLeft = ''; return; }
+    ruler.font = getComputedStyle(letter).font;
+    const w = ruler.measureText(letter.placeholder).width;
+    letter.style.textAlign = 'left';
+    letter.style.paddingLeft = Math.max(0, (letter.offsetWidth - w) / 2) + 'px';
+  }
   function centerText(){
+    placeCaret();
     const free = letter.offsetHeight - textHeight();
     letter.style.paddingTop = Math.max(0, free / 2) + 'px';
     return free >= -1;
