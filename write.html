@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Write a Christmas Card</title>
+<style>
+  /* Layout follows Figma frame 42:14 (692 × 1498). 1u = one Figma pixel, scaled to the phone width. */
+  :root{
+    color-scheme: dark;
+    --u: calc(min(100vw, 460px) / 692);
+    --serif: "Times Newer Roman", "Times New Roman", Times, serif;
+    --placeholder: #adadad;
+    --ink: #4d4446;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:#000 url("assets/writer-bg.svg") center/cover no-repeat;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:calc(33 * var(--u));                       /* card bottom 934 → button top 967 */
+    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    overflow:hidden;
+  }
+
+  .card{
+    position:relative;
+    width:calc(611 * var(--u)); height:calc(434 * var(--u));
+    container-type:inline-size;
+  }
+  .card img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none}
+
+  /* writing area: between the MERRY CHRISTMAS header and the ornament row */
+  .letter{
+    position:absolute; left:13%; right:13%; top:21%; bottom:18%;
+    width:auto; height:auto;
+    border:0; outline:0; resize:none; background:transparent;
+    font-family:var(--serif); color:var(--ink);
+    font-size:3.6cqw; line-height:1.45; text-align:center;
+    overflow:hidden; caret-color:var(--ink);
+  }
+  .letter::placeholder{color:var(--placeholder); font-size:calc(14 / 611 * 100cqw); opacity:1}
+
+  .send{
+    width:calc(610 * var(--u));
+    padding:calc(20 * var(--u)) 0;
+    border:1px solid #fff; border-radius:calc(20 * var(--u));
+    background:rgba(255,255,255,.5);
+    color:#fff; font-family:var(--serif); font-size:calc(24 * var(--u)); line-height:normal;
+    cursor:pointer;
+    transition:transform .15s ease, background .2s ease;
+  }
+  .send:active{transform:scale(.98); background:rgba(255,255,255,.6)}
+  .send:focus-visible{outline:2px solid #fff; outline-offset:3px}
+
+  .shake{animation:shake .35s ease}
+  @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+
+  .toast{
+    position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
+    transform:translate(-50%, 12px); opacity:0; pointer-events:none;
+    padding:10px 16px; border-radius:99px;
+    background:rgba(255,255,255,.14); color:#fff;
+    font:14px/1.3 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    transition:opacity .25s, transform .25s;
+  }
+  .toast.show{opacity:1; transform:translate(-50%, 0)}
+  @media (prefers-reduced-motion: reduce){ .shake{animation:none} .toast{transition:none} }
+</style>
+</head>
+<body>
+  <div class="card">
+    <img src="assets/writer-card-back.png" alt="" draggable="false">
+    <textarea id="letter" class="letter" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
+  </div>
+  <button id="send" class="send" type="button">Send</button>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const letter = document.getElementById('letter');
+  const send = document.getElementById('send');
+  const toast = document.getElementById('toast');
+  const DRAFT = 'xmas-card-draft';
+
+  // keep an unsent draft on this device
+  try { letter.value = localStorage.getItem(DRAFT) || ''; } catch (_) {}
+
+  // the message must fit on the card: undo any input that would overflow it
+  let lastGood = letter.value;
+  letter.addEventListener('input', () => {
+    if (letter.scrollHeight > letter.clientHeight + 1){
+      const pos = letter.selectionStart - (letter.value.length - lastGood.length);
+      letter.value = lastGood;
+      letter.setSelectionRange(pos, pos);
+      flash('엽서에 더 이상 쓸 공간이 없어요');
+      return;
+    }
+    lastGood = letter.value;
+    try { localStorage.setItem(DRAFT, letter.value); } catch (_) {}
+  });
+
+  // UTF-8 safe base64url, so Korean and emoji survive the link
+  const encode = s => {
+    const bytes = new TextEncoder().encode(s);
+    let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+
+  function cardLink(text){
+    const url = new URL('index.html', location.href);
+    url.search = ''; url.hash = '';
+    url.searchParams.set('m', encode(text));
+    return url.toString();
+  }
+
+  let t;
+  function flash(msg){
+    toast.textContent = msg; toast.classList.add('show');
+    clearTimeout(t); t = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  send.addEventListener('click', async () => {
+    const text = letter.value.trim();
+    if (!text){
+      letter.parentElement.classList.remove('shake'); void letter.offsetWidth;
+      letter.parentElement.classList.add('shake');
+      letter.focus();
+      flash('엽서에 내용을 먼저 적어주세요');
+      return;
+    }
+    const url = cardLink(text);
+    const data = { title: 'Merry Christmas', text: '크리스마스 엽서가 도착했어요 🎄', url };
+
+    // Android / iOS native share sheet
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
+      try { await navigator.share(data); }
+      catch (e) { if (e.name !== 'AbortError') copy(url); }   // AbortError = closed the sheet
+      return;
+    }
+    copy(url);
+  });
+
+  async function copy(url){
+    try { await navigator.clipboard.writeText(url); flash('공유 링크를 복사했어요'); }
+    catch (_) { prompt('이 링크를 복사해서 보내주세요', url); }
+  }
+})();
+</script>
+</body>
+</html>
