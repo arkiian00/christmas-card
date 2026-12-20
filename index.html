@@ -484,7 +484,9 @@
     S.ry.t =  nx * MAX_TILT;
     S.rx.t = -ny * MAX_TILT;
     S.x.t = rubber(e.clientX - pointer.sx, 90);
-    S.y.t = rubber(e.clientY - pointer.sy, 90);
+    // dragging down follows the finger until the card's centre reaches the screen centre, then gets stiff
+    const dy = e.clientY - pointer.sy, toMid = Math.max(90, innerHeight/2 - centre().y);
+    S.y.t = dy > 0 ? (dy <= toMid ? dy : toMid + rubber(dy - toMid, 40)) : rubber(dy, 90);
     setGlare(p.px, p.py);
   }
   function release(e){
