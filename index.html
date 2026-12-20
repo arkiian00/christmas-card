@@ -137,8 +137,6 @@
   }
   .replay svg{width:18px;height:18px}
   .replay.show{opacity:1; pointer-events:auto}
-  /* home: same round button, top left, always there; opens the writing page so the friend can send one back */
-  .home{right:auto; left:14px; opacity:1; pointer-events:auto; text-decoration:none}
   /* zoomed and still: drop the layer hint so the browser redraws the card sharp at the new size */
   .card.sharp{will-change:auto}
 
@@ -230,9 +228,6 @@
 <div class="vignette"></div>
 <div class="grain"></div>
 
-<a class="replay home" id="home" href="write.html" aria-label="엽서 쓰기">
-  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>
-</a>
 <button class="replay" id="replay" aria-label="다시 보기">
   <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
 </button>
