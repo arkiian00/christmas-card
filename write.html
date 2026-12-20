@@ -92,6 +92,17 @@
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
 
+  /* archive (top right), same round translucent button as the shared screen's replay */
+  .archive{
+    position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; z-index:60;
+    width:38px; height:38px; border-radius:50%; border:0;
+    background:rgba(236,229,212,.1); display:grid; place-items:center; cursor:pointer;
+    transition:background .2s;
+  }
+  .archive:active{background:rgba(236,229,212,.2)}
+  .archive:focus-visible{outline:2px solid #fff; outline-offset:3px}
+  .archive svg{width:18px; height:18px}
+
   .toast{
     position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
     transform:translate(-50%, 12px); opacity:0; pointer-events:none; z-index:30;
@@ -148,6 +159,9 @@
 
   <button id="send" class="send centered" type="button">Send</button>
 </div>
+<button id="archive" class="archive" type="button" aria-label="보관함">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg>
+</button>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -215,7 +229,7 @@
   // Writing: card on top, open envelope tucked behind it (as on the shared screen), Send below.
   // Sealed: the closed envelope and the button are centred together.
   const ENV_SCALE = .96, TILT = 0;
-  const CARD_LOWER = 80;          // writing card sits 80px lower over the envelope
+  const CARD_LOWER = 160;         // writing card sits 160px lower over the envelope
   const geo = () => {
     const envH = parts[0].offsetHeight, envW = parts[0].offsetWidth, cardH = holder.offsetHeight, cardW = holder.offsetWidth;
     const btnH = send.offsetHeight, gap = 33 * cardW / 611;
