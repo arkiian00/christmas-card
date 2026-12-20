@@ -6,30 +6,58 @@
 <meta name="theme-color" content="#000000">
 <title>Write a Christmas Card</title>
 <style>
-  /* Layout follows Figma frame 42:14 (692 × 1498). 1u = one Figma pixel, scaled to the phone width. */
+  /* Card and button follow Figma frame 42:14 (692 × 1498). 1u = one Figma pixel, scaled to the phone width. */
   :root{
     color-scheme: dark;
     --u: calc(min(100vw, 460px) / 692);
+    --cardW: calc(611 * var(--u));
+    --cardH: calc(434 * var(--u));
+    --envW: calc(var(--cardW) * 1.12);
+    --envH: calc((var(--envW) - 4mm) / 1.4097 + 4mm);   /* same envelope as the shared screen */
     --serif: "Times Newer Roman", "Times New Roman", Times, serif;
     --placeholder: #adadad;
     --ink: #4d4446;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   html,body{height:100%}
-  body{
-    background:#000 url("assets/writer-bg.svg") center/cover no-repeat;
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-    gap:calc(33 * var(--u));                       /* card bottom 934 → button top 967 */
-    padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
-    overflow:hidden;
+  body{background:#000 url("assets/writer-bg.svg") center/cover no-repeat; overflow:hidden}
+
+  .stage{position:fixed; inset:0}
+  .centered{position:absolute; left:50%; top:50%}
+
+  /* ---------- Pearls (same spots as the shared screen) ---------- */
+  .pearls{position:absolute; inset:0; pointer-events:none}
+  .pearl{
+    position:absolute; width:var(--s); height:var(--s); border-radius:50%;
+    transform:translate(-50%,-50%);
+    background: radial-gradient(circle at 32% 28%, #ffffff 0 10%, #f8f3ea 26%, #e6dfd1 52%, #bdb4a5 82%, #9c9488 100%);
+    box-shadow: 0 2px 3px rgba(0,6,2,.55), 0 0 0 .5px rgba(0,0,0,.08), inset -1px -1.5px 2px rgba(80,70,55,.25);
   }
 
-  .card{
-    position:relative;
-    width:calc(611 * var(--u)); height:calc(434 * var(--u));
-    container-type:inline-size;
+  /* ---------- Tracing-paper envelope ---------- */
+  .envelope{width:var(--envW); height:var(--envH); margin-left:calc(var(--envW) / -2); margin-top:calc(var(--envH) / -2); pointer-events:none}
+  .env-part{position:absolute; inset:0; will-change:transform; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .env-part svg{position:absolute; left:0; top:0; overflow:visible; display:block}
+  .env-pocket{z-index:4}
+  .env-flapwrap{z-index:1}
+  .env-flap{position:absolute; left:0; top:0; width:100%; transform-origin:50% 0; transform-style:preserve-3d; will-change:transform}
+  .flap-face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .flap-in{transform:rotateX(180deg)}
+
+  /* ---------- Card ---------- */
+  .holder{
+    width:var(--cardW); height:var(--cardH);
+    margin-left:calc(var(--cardW) / -2); margin-top:calc(var(--cardH) / -2);
+    perspective:1400px; z-index:10; will-change:transform;
   }
-  .card img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none}
+  .card{position:absolute; inset:0}
+  .card.turning{transform-style:preserve-3d; will-change:transform}
+  .face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .face img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none; -webkit-user-select:none}
+  .face.writing{container-type:inline-size}
+  .face.front{transform:rotateY(180deg); display:none; border-radius:3px; overflow:hidden}
+  .face.front img{filter:saturate(.88) contrast(.95) sepia(.08)}
+  .card.turning .face.front{display:block}
 
   /* writing area: between the MERRY CHRISTMAS header and the ornament row */
   .letter{
@@ -37,29 +65,30 @@
     width:auto; height:auto;
     border:0; outline:0; resize:none; background:transparent;
     font-family:var(--serif); color:var(--ink);
-    font-size:3.6cqw; line-height:1.45; text-align:center;
+    font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 */
     overflow:hidden; caret-color:var(--ink);
   }
-  .letter::placeholder{color:var(--placeholder); font-size:calc(14 / 611 * 100cqw); opacity:1}
+  .letter::placeholder{color:var(--placeholder); opacity:1}
 
   .send{
-    width:calc(610 * var(--u));
+    width:calc(610 * var(--u)); margin-left:calc(610 * var(--u) / -2);
     padding:calc(20 * var(--u)) 0;
     border:1px solid #fff; border-radius:calc(20 * var(--u));
     background:rgba(255,255,255,.5);
     color:#fff; font-family:var(--serif); font-size:calc(24 * var(--u)); line-height:normal;
-    cursor:pointer;
-    transition:transform .15s ease, background .2s ease;
+    cursor:pointer; z-index:20;
+    transition:scale .15s ease, background .2s ease, opacity .3s;
   }
-  .send:active{transform:scale(.98); background:rgba(255,255,255,.6)}
+  .send:active{scale:.98; background:rgba(255,255,255,.6)}
   .send:focus-visible{outline:2px solid #fff; outline-offset:3px}
+  .send:disabled{opacity:.55; cursor:default}
 
   .shake{animation:shake .35s ease}
-  @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+  @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
 
   .toast{
     position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
-    transform:translate(-50%, 12px); opacity:0; pointer-events:none;
+    transform:translate(-50%, 12px); opacity:0; pointer-events:none; z-index:30;
     padding:10px 16px; border-radius:99px;
     background:rgba(255,255,255,.14); color:#fff;
     font:14px/1.3 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
@@ -71,21 +100,231 @@
 </style>
 </head>
 <body>
-  <div class="card">
-    <img src="assets/writer-card-back.png" alt="" draggable="false">
-    <textarea id="letter" class="letter" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- tracing paper: white whose opacity drifts in soft clouds, plus a fine fibre grain -->
+    <filter id="vellum" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="3" seed="5" result="cloud"/>
+      <feColorMatrix in="cloud" type="matrix" values="0 0 0 0 .95  0 0 0 0 .95  0 0 0 0 .94  .16 0 0 0 .33" result="veil"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="2" result="fine"/>
+      <feColorMatrix in="fine" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .12 0 0 0 -.03" result="grain"/>
+      <feMerge result="m"><feMergeNode in="veil"/><feMergeNode in="grain"/></feMerge>
+      <feComposite in="m" in2="SourceGraphic" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<div class="stage">
+  <div class="pearls" id="pearls"></div>
+
+  <div class="envelope centered" id="envelope">
+    <div class="env-part env-back" id="envBack"></div>
+    <div class="env-part env-pocket" id="envPocket"></div>
+    <div class="env-part env-flapwrap" id="flapwrap">
+      <div class="env-flap" id="flap">
+        <div class="flap-face flap-in" id="flapIn"></div>
+        <div class="flap-face flap-out" id="flapOut"></div>
+      </div>
+    </div>
   </div>
-  <button id="send" class="send" type="button">Send</button>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div class="holder centered" id="holder">
+    <div class="card" id="card">
+      <div class="face writing">
+        <img src="assets/writer-card-back.png" alt="" draggable="false">
+        <textarea id="letter" class="letter" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
+      </div>
+      <div class="face front">
+        <img src="front.jpg" alt="" draggable="false">
+      </div>
+    </div>
+  </div>
+
+  <button id="send" class="send centered" type="button">Send</button>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
-  const letter = document.getElementById('letter');
-  const send = document.getElementById('send');
-  const toast = document.getElementById('toast');
+  const $ = id => document.getElementById(id);
+  const letter = $('letter'), send = $('send'), toast = $('toast');
+  const holder = $('holder'), card = $('card'), flap = $('flap'), flapwrap = $('flapwrap');
+  const parts = [...document.querySelectorAll('.env-part')];
   const DRAFT = 'xmas-card-draft';
 
-  // keep an unsent draft on this device
+  // ---------- Pearls: same positions and size as the shared screen ----------
+  const pearlPos = [
+    [12,14],[84,9],[70,24],[8,46],[93,52],
+    [18,80],[47,90],[80,86],[34,6],
+    [55,16],[25,32],[90,70],[6,66],[64,95],[9,92]
+  ];
+  const PEARL = 6.5;
+  $('pearls').innerHTML = pearlPos.map(([x,y]) =>
+    `<i class="pearl" style="left:${x}%;top:${y}%;--s:${PEARL}px"></i>`).join('');
+
+  // ---------- Envelope drawing (same shapes as the shared screen) ----------
+  function rp(pts, rs){
+    const n = pts.length; let d = '';
+    for (let i = 0; i < n; i++){
+      const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+      const la = Math.hypot(a[0]-p[0], a[1]-p[1]), lb = Math.hypot(b[0]-p[0], b[1]-p[1]);
+      const r = Math.min(rs[i], la/2, lb/2);
+      const p1 = [p[0] + (a[0]-p[0])/la*r, p[1] + (a[1]-p[1])/la*r];
+      const p2 = [p[0] + (b[0]-p[0])/lb*r, p[1] + (b[1]-p[1])/lb*r];
+      d += `${i ? 'L' : 'M'}${p1[0].toFixed(1)} ${p1[1].toFixed(1)} Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)} `;
+    }
+    return d + 'Z';
+  }
+  const svg = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`;
+
+  function buildEnvelope(){
+    const W = parts[0].offsetWidth, H = parts[0].offsetHeight;
+    const c = Math.max(5, W*.018);
+    const EDGE = 'rgba(255,255,255,.38)';
+    $('envBack').innerHTML = svg(W, H, `
+      <rect width="${W}" height="${H}" rx="${c}" fill="#fff" filter="url(#vellum)"/>
+      <rect x=".5" y=".5" width="${W-1}" height="${H-1}" rx="${c}" fill="none" stroke="rgba(255,255,255,.22)"/>`);
+    const sideL = rp([[0,0],[W*.47,H*.52],[0,H]], [c, W*.05, c]);
+    const sideR = rp([[W,0],[W,H],[W*.53,H*.52]], [c, c, W*.05]);
+    const bottom = rp([[0,H],[W*.355,H*.47],[W*.645,H*.47],[W,H]], [c, W*.07, W*.07, c]);
+    $('envPocket').innerHTML = svg(W, H, `
+      <path d="${sideL}" fill="#fff" filter="url(#vellum)" opacity=".75"/>
+      <path d="${sideR}" fill="#fff" filter="url(#vellum)" opacity=".75"/>
+      <path d="${sideL}" fill="none" stroke="${EDGE}" stroke-width="1"/>
+      <path d="${sideR}" fill="none" stroke="${EDGE}" stroke-width="1"/>
+      <path d="${bottom}" fill="#fff" filter="url(#vellum)" opacity=".8"/>
+      <path d="${bottom}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`);
+    const fh = H*.66;
+    flap.style.height = fh + 'px';
+    const tri = [[0,0],[W,0],[W/2,fh]], triR = [c*.6, c*.6, W*.11];
+    const mirror = pts => pts.map(([x,y]) => [x, fh - y]);
+    const face = pts => `
+      <path d="${rp(pts, triR)}" fill="#fff" filter="url(#vellum)" opacity=".85"/>
+      <path d="${rp(pts, triR)}" fill="none" stroke="${EDGE}" stroke-width="1"/>`;
+    $('flapOut').innerHTML = svg(W, fh, face(tri));
+    $('flapIn').innerHTML  = svg(W, fh, face(mirror(tri)));
+  }
+
+  // ---------- Layout ----------
+  // Writing: card on top, open envelope tucked behind it (as on the shared screen), Send below.
+  // Sealed: the closed envelope and the button are centred together.
+  const ENV_SCALE = .96, TILT = 0;
+  const geo = () => {
+    const envH = parts[0].offsetHeight, envW = parts[0].offsetWidth, cardH = holder.offsetHeight, cardW = holder.offsetWidth;
+    const btnH = send.offsetHeight, gap = 33 * cardW / 611;
+    const MM = 96 / 25.4;
+    const k = (envW * ENV_SCALE - 4*MM) / cardW;            // card inside = envelope minus 2mm per side
+    const drop = envH * .745;                                  // envelope centre below card centre
+    const envHalf = envH * ENV_SCALE / 2;
+    const span = cardH/2 + drop + envHalf + gap + btnH;        // card top .. button bottom
+    const cardY = -span/2 + cardH/2;
+    const envY = cardY + drop;
+    const btnY = envY + envHalf + gap;
+    const sealedEnvY = -(gap + btnH) / 2;                      // envelope + button centred
+    const lift = sealedEnvY - envY;                            // how far the sealed group glides up
+    const peakY = envY - envHalf - cardH * (1 + k) / 4 - 8;    // card just clear of the envelope's top edge
+    return { k, cardY, envY, btnY, lift, peakY };
+  };
+
+  const envT = (y) => `translateY(${y}px) scale(${ENV_SCALE})`;
+  const setEnv = (y) => parts.forEach(p => p.style.transform = envT(y));
+  const FLAP_OPEN = 'perspective(1000px) rotateX(180deg)', FLAP_SHUT = 'perspective(1000px) rotateX(0deg)';
+
+  let state = 'writing';          // writing | busy | sealed
+  function place(){
+    const g = geo();
+    if (state === 'sealed'){
+      setEnv(g.envY + g.lift);
+      holder.style.transform = `translateY(${g.envY + g.lift}px) scale(${g.k})`;
+      send.style.transform = `translateY(${g.btnY + g.lift}px)`;
+    } else {
+      setEnv(g.envY);
+      holder.style.transform = `translateY(${g.cardY}px) rotate(${TILT}deg)`;
+      send.style.transform = `translateY(${g.btnY}px)`;
+    }
+  }
+  buildEnvelope();
+  flap.style.transform = FLAP_OPEN;
+  place();
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state !== 'busy'){ buildEnvelope(); place(); } }, 120); });
+
+  // ---------- Motion ----------
+  const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
+  const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
+
+  // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre
+  async function sealCard(){
+    state = 'busy';
+    letter.blur(); letter.readOnly = true; send.disabled = true;
+    const g = geo();
+    card.classList.add('turning');
+
+    const flip = run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
+      { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
+    const up = run(holder, [
+      { transform:`translateY(${g.cardY}px) scale(1)`, easing:'cubic-bezier(.45,.05,.3,1)' },
+      { transform:`translateY(${g.peakY}px) scale(${(1+g.k)/2})`, offset:.55, easing:'cubic-bezier(.5,0,.35,1)' },
+      { transform:`translateY(${g.envY}px) scale(${g.k})` }
+    ], { duration:1500, delay:500 });
+    // once the card is above the envelope's top edge, put it between the back and the pocket
+    setTimeout(() => { holder.style.zIndex = 3; }, 500 + 1500*.55);
+    await Promise.all([flip, up]);
+
+    flapwrap.style.zIndex = 5;
+    const shut = run(flap, [{ transform:FLAP_OPEN }, { transform:FLAP_SHUT }],
+      { duration:650, easing:'cubic-bezier(.45,0,.25,1)' });
+    await shut;
+
+    const glide = { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' };
+    await Promise.all([
+      ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
+      run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
+      run(send, [{ transform:`translateY(${g.btnY}px)` }, { transform:`translateY(${g.btnY + g.lift}px)` }], glide),
+    ]);
+
+    [card, holder, flap, send, ...parts].forEach(settle);
+    state = 'sealed'; place();
+    send.textContent = 'New letter';
+    send.disabled = false;
+  }
+
+  // New letter: the envelope opens and a blank card comes out, writing side up
+  async function newLetter(){
+    state = 'busy'; send.disabled = true;
+    letter.value = ''; lastGood = '';
+    try { localStorage.removeItem(DRAFT); } catch (_) {}
+    const g = geo();
+
+    const glide = { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' };
+    await Promise.all([
+      ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
+      run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
+      run(send, [{ transform:`translateY(${g.btnY + g.lift}px)` }, { transform:`translateY(${g.btnY}px)` }], glide),
+    ]);
+
+    const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
+      { duration:650, easing:'cubic-bezier(.45,0,.25,1)' });
+    setTimeout(() => { flapwrap.style.zIndex = 1; }, 330);
+    await open;
+
+    const out = run(holder, [
+      { transform:`translateY(${g.envY}px) scale(${g.k})`, easing:'cubic-bezier(.4,0,.6,1)' },
+      { transform:`translateY(${g.peakY}px) scale(${(1+g.k)/2})`, offset:.45, easing:'cubic-bezier(.35,0,.2,1)' },
+      { transform:`translateY(${g.cardY}px) scale(1)` }
+    ], { duration:1700 });
+    setTimeout(() => { holder.style.zIndex = 10; }, 1700*.45);
+    const turn = run(card, [{ transform:'rotateY(180deg)' }, { transform:'rotateY(360deg)' }],
+      { duration:900, delay:800, easing:'cubic-bezier(.45,.05,.25,1)' });
+    await Promise.all([out, turn]);
+
+    [card, holder, flap, send, ...parts].forEach(settle);
+    card.style.transform = ''; card.classList.remove('turning');
+    state = 'writing'; place();
+    send.textContent = 'Send';
+    letter.readOnly = false; send.disabled = false;
+  }
+
+  // ---------- Writing ----------
   try { letter.value = localStorage.getItem(DRAFT) || ''; } catch (_) {}
 
   // the message must fit on the card: undo any input that would overflow it
@@ -108,7 +347,6 @@
     let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   };
-
   function cardLink(text){
     const url = new URL('index.html', location.href);
     url.search = ''; url.hash = '';
@@ -123,10 +361,13 @@
   }
 
   send.addEventListener('click', async () => {
+    if (state === 'busy') return;
+    if (state === 'sealed'){ newLetter(); return; }
+
     const text = letter.value.trim();
     if (!text){
-      letter.parentElement.classList.remove('shake'); void letter.offsetWidth;
-      letter.parentElement.classList.add('shake');
+      holder.classList.remove('shake'); void holder.offsetWidth;
+      holder.classList.add('shake');
       letter.focus();
       flash('엽서에 내용을 먼저 적어주세요');
       return;
@@ -134,18 +375,18 @@
     const url = cardLink(text);
     const data = { title: 'Merry Christmas', text: '크리스마스 엽서가 도착했어요 🎄', url };
 
-    // Android / iOS native share sheet
+    // Android / iOS native share sheet; the card is sealed only once sharing went through
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
-      try { await navigator.share(data); }
-      catch (e) { if (e.name !== 'AbortError') copy(url); }   // AbortError = closed the sheet
+      try { await navigator.share(data); sealCard(); }
+      catch (e) { if (e.name !== 'AbortError' && await copy(url)) sealCard(); }   // AbortError = sheet closed, keep writing
       return;
     }
-    copy(url);
+    if (await copy(url)) sealCard();
   });
 
   async function copy(url){
-    try { await navigator.clipboard.writeText(url); flash('공유 링크를 복사했어요'); }
-    catch (_) { prompt('이 링크를 복사해서 보내주세요', url); }
+    try { await navigator.clipboard.writeText(url); flash('공유 링크를 복사했어요'); return true; }
+    catch (_) { return prompt('이 링크를 복사해서 보내주세요', url) !== null; }
   }
 })();
 </script>
