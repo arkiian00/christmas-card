@@ -215,6 +215,7 @@
   // Writing: card on top, open envelope tucked behind it (as on the shared screen), Send below.
   // Sealed: the closed envelope and the button are centred together.
   const ENV_SCALE = .96, TILT = 0;
+  const CARD_LOWER = 80;          // writing card sits 80px lower over the envelope
   const geo = () => {
     const envH = parts[0].offsetHeight, envW = parts[0].offsetWidth, cardH = holder.offsetHeight, cardW = holder.offsetWidth;
     const btnH = send.offsetHeight, gap = 33 * cardW / 611;
@@ -223,8 +224,9 @@
     const drop = envH * .745;                                  // envelope centre below card centre
     const envHalf = envH * ENV_SCALE / 2;
     const span = cardH/2 + drop + envHalf + gap + btnH;        // card top .. button bottom
-    const cardY = -span/2 + cardH/2;
-    const envY = cardY + drop;
+    const topY = -span/2 + cardH/2;                           // card position the envelope is laid out from
+    const envY = topY + drop;
+    const cardY = topY + CARD_LOWER;
     const btnY = envY + envHalf + gap;
     const sealedEnvY = -(gap + btnH) / 2;                      // envelope + button centred
     const lift = sealedEnvY - envY;                            // how far the sealed group glides up
