@@ -213,7 +213,7 @@
     <div class="card" id="card">
       <div class="face writing">
         <img src="assets/writer-card-back.png" alt="" draggable="false">
-        <textarea id="letter" class="letter" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
+        <textarea id="letter" class="letter" autocomplete="off" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
       </div>
       <div class="face front">
         <img src="front.jpg" alt="" draggable="false">
@@ -441,7 +441,9 @@
   }
 
   // ---------- Writing ----------
-  try { letter.value = localStorage.getItem(DRAFT) || ''; } catch (_) {}
+  // every visit starts with a blank card; old drafts are not kept
+  try { localStorage.removeItem(DRAFT); } catch (_) {}
+  letter.value = '';
 
   // text grows from the middle of the writing area: pad the top by half the free space.
   // Measured with the box collapsed, so scrollHeight is the text's own height.
@@ -480,10 +482,11 @@
       return;
     }
     lastGood = letter.value;
-    try { localStorage.setItem(DRAFT, letter.value); } catch (_) {}
   });
   centerText();
   addEventListener('resize', centerText);
+  // coming back with the browser's back button can restore the old page as it was: clear it then too
+  addEventListener('pageshow', e => { if (e.persisted && state === 'writing'){ letter.value = ''; lastGood = ''; centerText(); placeCaret(); } });
 
   // UTF-8 safe base64url, so Korean and emoji survive the link
   const encode = s => {
