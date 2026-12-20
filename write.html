@@ -568,7 +568,7 @@
       Kakao.Share.sendDefault({
         objectType:'feed',
         content:{ title:'Merry Christmas', description:SHARE_TEXT,
-                  imageUrl:new URL('front.jpg', location.href).href, link },
+                  imageUrl:new URL('og-envelope.jpg', location.href).href, imageWidth:1600, imageHeight:800, link },
         buttons:[{ title:'엽서 열어보기', link }],
       });
       return true;
