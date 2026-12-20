@@ -135,6 +135,25 @@
   }
   .replay svg{width:18px;height:18px}
   .replay.show{opacity:1; pointer-events:auto}
+  /* home: same round button, top left, always there; opens the writing page so the friend can send one back */
+  .home{right:auto; left:14px; opacity:1; pointer-events:auto; text-decoration:none}
+  /* zoomed and still: drop the layer hint so the browser redraws the card sharp at the new size */
+  .card.sharp{will-change:auto}
+
+  /* ---------- Save the postcard (long press) ---------- */
+  .saver{position:fixed; inset:0; z-index:80; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
+    background:rgba(0,0,0,.82); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
+    opacity:0; pointer-events:none; transition:opacity .3s}
+  .saver.open{opacity:1; pointer-events:auto}
+  .saver img{width:min(88vw, 560px); height:auto; border-radius:3px; box-shadow:0 18px 40px rgba(0,0,0,.6);
+    -webkit-touch-callout:default; -webkit-user-select:auto; user-select:auto}
+  .saver.open img{pointer-events:auto}   /* native long-press save works too, only while open */
+  .saver .save{width:min(88vw, 560px); padding:14px 0; border:1px solid #fff; border-radius:14px; background:rgba(255,255,255,.5);
+    color:#fff; font:20px/1 "Times Newer Roman", "Times New Roman", Times, serif; cursor:pointer}
+  .saver .save:disabled{opacity:.5}
+  .saver .close{position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; width:38px; height:38px; border-radius:50%; border:0;
+    background:rgba(236,229,212,.1); display:grid; place-items:center; cursor:pointer}
+  .saver .close svg{width:18px; height:18px}
 </style>
 </head>
 <body>
@@ -217,6 +236,14 @@
 <div class="vignette"></div>
 <div class="grain"></div>
 
+<a class="replay home" id="home" href="write.html" aria-label="엽서 쓰기">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>
+</a>
+<div class="saver" id="saver" aria-hidden="true">
+  <button class="close" id="saverClose" type="button" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <img id="saverImg" alt="Merry Christmas 엽서">
+  <button class="save" id="saverSave" type="button">Save</button>
+</div>
 <button class="replay" id="replay" aria-label="다시 보기">
   <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
 </button>
@@ -356,6 +383,7 @@
     card.style.transform = `rotateZ(${BASE_TILT}deg)`;   // same frame as the hand-off: no 1-frame flash at 0°
     interactiveAt = performance.now();
     interactive = true;
+    loadHiRes();
     replay.classList.add('show');
   }
   stage.addEventListener('click', () => { if (!opened) openEnvelope(); });
@@ -429,10 +457,11 @@
       m0: { x: (a.x + b.x)/2 - c.x, y: (a.y + b.y)/2 - c.y },
       p0: { x: S.px.x, y: S.py.x },
     };
-    pointer = null; stopTilt(); lastTap.t = 0;
+    pointer = null; stopTilt(); lastTap.t = 0; cancelLongPress();
   }
   function startPan(id, x, y){
     pointer = { id, mode:'pan', sx:x, sy:y, p0x:S.px.x, p0y:S.py.x, t:performance.now(), moved:false };
+    armLongPress();
   }
 
   stage.addEventListener('pointerdown', e => {
@@ -443,6 +472,7 @@
     if (zoomed()){ startPan(e.pointerId, e.clientX, e.clientY); return; }
     if (!holder.contains(e.target)) return;     // tilting starts on the card itself
     pointer = { id:e.pointerId, mode:'tilt', sx:e.clientX, sy:e.clientY, t:performance.now(), moved:false };
+    armLongPress();
     track(e); S.glare.t = 1;
   });
   addEventListener('pointermove', e => {
@@ -462,7 +492,7 @@
       return;
     }
     if (!pointer || e.pointerId !== pointer.id) return;
-    if (Math.hypot(e.clientX - pointer.sx, e.clientY - pointer.sy) > 10) pointer.moved = true;
+    if (Math.hypot(e.clientX - pointer.sx, e.clientY - pointer.sy) > 10){ pointer.moved = true; cancelLongPress(); }
     if (pointer.mode === 'pan') setZoomNow(S.zoom.x, pointer.p0x + e.clientX - pointer.sx, pointer.p0y + e.clientY - pointer.sy);
     else track(e);
   });
@@ -476,6 +506,7 @@
     setGlare(p.px, p.py);
   }
   function release(e){
+    cancelLongPress();
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (pinch){
@@ -545,6 +576,7 @@
   // ---------- Render loop ----------
   let last = performance.now();
   const step = (s, dt) => { const a = -s.stiff*(s.x - s.t) - s.damp*s.v; s.v += a*dt; s.x += s.v*dt; };
+  let lastTf = '';
   function frame(now){
     const dt = Math.min(0.032, (now - last)/1000); last = now;
     for (let i = 0; i < 2; i++) Object.values(S).forEach(s => step(s, dt/2));
@@ -562,8 +594,11 @@
       const rx = S.rx.x + fx, ry = S.ry.x + fy;
       const lift = Math.abs(Math.sin(S.flip.x*Math.PI/180))*60;
       const rz = S.rz.x;
-      card.style.transform =
+      const settled = zoomedNow && !pinch && !pointer && Math.abs(S.zoom.v) < .02 && Math.abs(S.px.v) + Math.abs(S.py.v) < .5;
+      card.classList.toggle('sharp', settled);
+      const tf =
         `translate3d(${S.x.x + S.px.x}px, ${S.y.x + fz + S.py.x}px, ${lift}px) scale(${S.zoom.x}) rotateZ(${rz}deg) rotateX(${rx}deg) rotateY(${S.flip.x + ry}deg)`;
+      if (tf !== lastTf){ card.style.transform = tf; lastTf = tf; }
       cardShadow.style.transform =
         `translate(${S.x.x*.6 + S.px.x - ry*.9}px, ${S.y.x*.6 + S.py.x + 18*S.zoom.x + rx*.6 + lift*.3}px) rotate(${rz}deg) scale(${S.zoom.x*(1 - lift/600)})`;
       const g = Math.max(S.glare.x, gyro.on ? 0.3 : 0.15);
@@ -573,6 +608,110 @@
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  // ---------- Sharp card: 2× images (from card.ai, 3600px) swap in once the card is out ----------
+  const faceImgs = { front: document.querySelector('.face.front img'), back: document.querySelector('.face.back img') };
+  const HIRES = { front:'front@2x.jpg', back:'back@2x.jpg' };
+  const hiResReady = {};
+  function loadHiRes(){
+    Object.entries(HIRES).forEach(([k, src]) => {
+      if (hiResReady[k]) return;
+      hiResReady[k] = new Promise(res => {
+        const im = new Image();
+        im.onload = async () => { try { await im.decode(); } catch (_) {} faceImgs[k].src = src; res(im); };
+        im.onerror = () => res(null);
+        im.src = src;
+      });
+    });
+  }
+
+  // ---------- Long press: save the side of the postcard you are looking at ----------
+  let lpTimer = 0;
+  function armLongPress(){ clearTimeout(lpTimer); lpTimer = setTimeout(onLongPress, 560); }
+  function cancelLongPress(){ clearTimeout(lpTimer); }
+  function onLongPress(){
+    if (!pointer || pointer.moved || pts.size !== 1) return;
+    pointer = null; stopTilt();
+    if (navigator.vibrate) navigator.vibrate(15);
+    openSaver();
+  }
+
+  const saver = $('saver'), saverImg = $('saverImg'), saverSave = $('saverSave');
+  let saved = null;     // { blob, url, name }
+  const showingBack = () => Math.cos(S.flip.x * Math.PI / 180) < 0;
+
+  // greedy word wrap; a word longer than the line breaks anywhere (like overflow-wrap:anywhere)
+  function wrapLines(ctx, text, maxW){
+    const out = [], fits = t => ctx.measureText(t).width <= maxW;
+    text.split('\n').forEach(par => {
+      let line = '';
+      par.split(/(\s+)/).filter(Boolean).forEach(tok => {
+        if (fits(line + tok)){ line += tok; return; }
+        if (/^\s+$/.test(tok)){ out.push(line.trimEnd()); line = ''; return; }
+        if (line.trim()){ out.push(line.trimEnd()); line = ''; }
+        for (const ch of tok){
+          if (line && !fits(line + ch)){ out.push(line); line = ''; }
+          line += ch;
+        }
+      });
+      out.push(line.trimEnd());
+    });
+    return out;
+  }
+
+  async function renderPostcard(back){
+    loadHiRes();
+    const im = await hiResReady[back ? 'back' : 'front'];
+    const src = im || faceImgs[back ? 'back' : 'front'];
+    const W = src.naturalWidth, H = src.naturalHeight;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.filter = getComputedStyle(faceImgs[back ? 'back' : 'front']).filter || 'none';   // same paper tone as on screen
+    ctx.drawImage(src, 0, 0, W, H);
+    ctx.filter = 'none';
+    const text = $('message').textContent;
+    if (back && text){
+      // same box and type as the .message overlay: 13% sides, 21% top, 18% bottom, 14/611 of the width, line-height 1.45
+      const size = W * 14 / 611, lh = size * 1.45;
+      const font = `${size}px "Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif`;
+      try { await document.fonts.load(font, text); } catch (_) {}
+      ctx.font = font; ctx.fillStyle = '#4d4446'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const bx = W * .13, bw = W * .74, by = H * .21, bh = H * .61;
+      const lines = wrapLines(ctx, text, bw);
+      let y = by + (bh - lines.length * lh) / 2 + lh / 2;
+      lines.forEach(l => { ctx.fillText(l, bx + bw / 2, y); y += lh; });
+    }
+    return new Promise(res => c.toBlob(res, 'image/jpeg', .92));
+  }
+
+  async function openSaver(){
+    const back = showingBack();
+    saverSave.disabled = true; saverImg.removeAttribute('src');
+    saver.classList.add('open'); saver.setAttribute('aria-hidden', 'false');
+    const blob = await renderPostcard(back);
+    if (!blob) return;
+    if (saved) URL.revokeObjectURL(saved.url);
+    saved = { blob, url:URL.createObjectURL(blob), name:`merry-christmas-${back ? 'letter' : 'card'}.jpg` };
+    saverImg.src = saved.url;
+    saverSave.disabled = false;
+  }
+  function closeSaver(){ saver.classList.remove('open'); saver.setAttribute('aria-hidden', 'true'); }
+  $('saverClose').addEventListener('click', closeSaver);
+  saver.addEventListener('click', e => { if (e.target === saver) closeSaver(); });
+  ['pointerdown','pointermove','pointerup'].forEach(t => saver.addEventListener(t, e => e.stopPropagation()));
+
+  saverSave.addEventListener('click', async () => {
+    if (!saved) return;
+    const file = new File([saved.blob], saved.name, { type:'image/jpeg' });
+    // iPhone: the share sheet has "Save Image" (goes to Photos). Elsewhere: a normal download.
+    const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (iOS && navigator.canShare && navigator.canShare({ files:[file] })){
+      try { await navigator.share({ files:[file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = saved.url; a.download = saved.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
 
   // ---------- Small pearls (where the stars used to be) ----------
   const pearlPos = [

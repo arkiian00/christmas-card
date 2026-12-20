@@ -111,6 +111,7 @@
   .archive:active{background:rgba(236,229,212,.2)}
   .archive:focus-visible{outline:2px solid #fff; outline-offset:3px}
   .archive svg{width:18px; height:18px}
+  .archive.home{right:auto; left:14px}                /* same round button, top left */
 
   /* ---------- Sharing link sheet (used when the browser has no native share sheet) ---------- */
   .sheet-bg{position:fixed; inset:0; z-index:70; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .3s}
@@ -222,6 +223,9 @@
 
   <button id="send" class="send centered" type="button">Send</button>
 </div>
+<button id="home" class="archive home" type="button" aria-label="처음 화면으로">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>
+</button>
 <button id="archive" class="archive" type="button" aria-label="보관함">
   <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg>
 </button>
@@ -695,6 +699,15 @@
     archiveBtn.innerHTML = ARCHIVE_ICON; archiveBtn.setAttribute('aria-label', '보관함');
   }
   archiveBtn.addEventListener('click', () => archiveView.classList.contains('open') ? closeArchive() : openArchive());
+
+  // Home: back to a fresh writing card. The current card goes into the envelope and a blank one comes out.
+  $('home').addEventListener('click', async () => {
+    if (state === 'busy') return;
+    closeSheet();
+    if (archiveView.classList.contains('open')) closeArchive();
+    if (state === 'writing'){ await sealCard(); send.textContent = 'Send'; }   // nothing was sent: keep the label
+    newLetter();
+  });
   addEventListener('resize', () => { if (archiveView.classList.contains('open')) layoutDeck(); });
 
   // vertical swipe anywhere on the archive screen; it loops, so there is no first or last card
