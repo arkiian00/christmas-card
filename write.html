@@ -113,6 +113,11 @@
   }
   .send.on-env:active{background:rgba(255,255,255,.78)}
   .send.moving, .send.moving:disabled{opacity:1}       /* fully visible while it is being peeled and stuck */
+  /* while peeling, the button itself is invisible: its front and its rolled-up backing are drawn by two layers */
+  .send.peeling{background:transparent; border-color:transparent; color:transparent; text-shadow:none}
+  .tape-front, .tape-roll, .tape-roll-in{position:absolute; inset:-1px; pointer-events:none}
+  .tape-front{display:flex; align-items:center; justify-content:center; box-sizing:border-box}
+  .tape-roll-in{border:0}
 
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
@@ -355,25 +360,98 @@
 
   // ---------- Motion ----------
   const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
-  // the button moves like masking tape: its left end peels up first, it travels lifted with a soft shadow,
-  // then the left end touches down and the rest is pressed flat towards the right
-  function tapeMove(fromY, toY, duration = 1150){
-    const P = 'perspective(700px)', midY = (fromY + toY) / 2 - 14;
-    const f = (o, y, rz, ry, origin, sh) => ({ offset:o,
-      transform:`${P} translateY(${y}px) rotate(${rz}deg) rotateY(${ry}deg)`, transformOrigin:origin,
-      filter:`drop-shadow(0 ${sh}px ${sh * 1.6}px rgba(0,0,0,${(sh * .045).toFixed(3)}))` });
-    send.classList.add('moving');
-    return run(send, [
-      f(0,    fromY,       0,    0, '100% 50%', 0),
-      f(.16,  fromY - 2,  -2.5, -34, '100% 50%', 3),          // left end peels away
-      f(.34,  fromY - 12, -4,  -12, '100% 50%', 8),           // whole strip off the paper
-      f(.5,   midY,        0,    0, '100% 50%', 10),
-      f(.501, midY,        0,    0, '0% 50%',   10),          // (flat here, so switching the hinge side is invisible)
-      f(.66,  toY - 12,    3.5,  12, '0% 50%',   8),
-      f(.84,  toY - 2,     1.5,  30, '0% 50%',   3),          // left end sticks, right end still up
-      f(.94,  toY,         0,    6, '0% 50%',   1),
-      f(1,    toY,         0,    0, '0% 50%',   0),           // pressed flat
-    ], { duration, easing:'cubic-bezier(.4,0,.3,1)' }).then(() => send.classList.remove('moving'));
+  // ---------- Sticker motion for the button (after the reference recording) ----------
+  // 1. peel: the right end comes off first; the loose part rolls over towards the left, showing the grey backing,
+  //    until the sticker is a half-width roll on its left half
+  // 2. move: the roll travels on a diagonal to the new place, ending on the right half (a soft shadow under it)
+  // 3. stick: the right end goes down first and the roll unrolls to the left, laying the button flat again
+  // The fold line is slanted. `after` runs mid-way (new label / style for where it lands).
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeIO = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const easeO = t => 1 - Math.pow(1 - t, 3);
+  const labelOf = () => [...send.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('').trim();
+  function looks(){
+    // the button's own look, read without its transition so a class change shows up at once
+    const c = getComputedStyle(send);
+    return { background:c.backgroundColor, border:`${c.borderTopWidth} solid ${c.borderTopColor}`, radius:c.borderTopLeftRadius,
+             color:c.color, textShadow:c.textShadow, font:c.font, label:labelOf() };
+  }
+  function tapeMove(fromY, toY, after){
+    return new Promise(done => {
+      send.style.transition = 'none';
+      send.classList.remove('peeling');
+      let look = looks();
+      send.classList.add('moving', 'peeling');
+      const front = document.createElement('span'), roll = document.createElement('span'), rollIn = document.createElement('span');
+      front.className = 'tape-front'; roll.className = 'tape-roll'; rollIn.className = 'tape-roll-in';
+      roll.appendChild(rollIn);
+      const dress = l => {
+        Object.assign(front.style, { background:l.background, border:l.border, borderRadius:l.radius, color:l.color, textShadow:l.textShadow, font:l.font });
+        front.textContent = l.label;
+        rollIn.style.borderRadius = l.radius;
+      };
+      dress(look);
+      send.append(front, roll);
+
+      const W = send.offsetWidth, H = send.offsetHeight, S = H * .28;     // S: how far the fold leans
+      const half = W / 2;
+      // a band between fold lines at x=a and x=b (each line leans: top at x+S, bottom at x-S)
+      const band = (a, b) => `polygon(${a+S}px 0, ${b+S}px 0, ${b-S}px ${H}px, ${a-S}px ${H}px)`;
+      // the rolled part: the same band, with rounded corners (soft on the outer edge, tight at the fold)
+      const rr = (pts, rads) => {
+        const n = pts.length; let d = '';
+        for (let i = 0; i < n; i++){
+          const p = pts[i], q = pts[(i + n - 1) % n], r = pts[(i + 1) % n];
+          const lim = (u, v) => Math.min(rads[i], Math.hypot(v[0]-u[0], v[1]-u[1]) / 2);
+          const k1 = lim(p, q) / Math.hypot(q[0]-p[0], q[1]-p[1]), k2 = lim(p, r) / Math.hypot(r[0]-p[0], r[1]-p[1]);
+          const a = [p[0] + (q[0]-p[0])*k1, p[1] + (q[1]-p[1])*k1], b = [p[0] + (r[0]-p[0])*k2, p[1] + (r[1]-p[1])*k2];
+          d += (i ? 'L' : 'M') + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'Q' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ' ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1);
+        }
+        return `path('${d}Z')`;
+      };
+      const R = H * .42, r = H * .1;
+      const rollBand = (a, b) => rr([[a+S, 0], [b+S, 0], [b-S, H], [a-S, H]], [R, r, r, R]);
+      const ang = 90 - Math.atan2(2*S, H) * 180 / Math.PI;               // gradient runs across the fold
+      const shade = (a, b) => `linear-gradient(${ang}deg, #cfcfcb ${a}px, #e9e9e6 ${lerp(a, b, .45)}px, #f7f7f5 ${lerp(a, b, .82)}px, #ffffff ${b}px)`;
+      function draw(frontClip, a, b, y, rot, lift){
+        front.style.clipPath = frontClip;
+        rollIn.style.clipPath = b - a > .5 ? rollBand(a, b) : 'polygon(0 0,0 0,0 0)';
+        rollIn.style.background = shade(a, b);
+        roll.style.filter = `drop-shadow(${1 + lift*2}px ${2 + lift*7}px ${3 + lift*8}px rgba(0,0,0,${.16 + lift*.14}))`;
+        send.style.transform = `translateY(${y}px) rotate(${rot}deg) scale(${1 + lift*.03})`;
+      }
+      const T1 = 420, T2 = 560, T3 = 480, start = performance.now();
+      let swapped = false;
+      (function tick(now){
+        const e = now - start;
+        if (e >= T1 && !swapped){                           // half-way: new label / style for where it lands
+          swapped = true;
+          after && after();
+          send.classList.remove('peeling');
+          if (!front.isConnected) send.append(front, roll);   // a label change may have wiped the children
+          look = looks(); send.classList.add('peeling'); dress(look);
+        }
+        if (e < T1){                                         // 1. peel from the right
+          const t = easeIO(e / T1), f = W - t*half;          // fold travels from the right edge to the middle
+          draw(band(-S - 4, f), f - t*half, f, fromY + 3*t, -1.5*t, t*.5);
+        } else if (e < T1 + T2){                             // 2. travel on a diagonal
+          const t = easeIO((e - T1) / T2), a = t*half;       // the roll slides from the left half to the right half
+          const arc = Math.sin(Math.PI * t) * -10;
+          draw('polygon(0 0,0 0,0 0)', a, a + half, lerp(fromY + 3, toY - 3, t) + arc, lerp(-1.5, 1.5, t) - Math.sin(Math.PI*t)*2, .5 + Math.sin(Math.PI*t)*.5);
+        } else if (e < T1 + T2 + T3){                        // 3. stick: right end down first, roll moves left
+          const t = easeO((e - T1 - T2) / T3), f = W - t*W, c = Math.min(f, half);
+          draw(band(f, W + S + 4), f - c, f, toY - 3 + 3*t, 1.5*(1 - t), .5*(1 - t));
+        } else {
+          front.remove(); roll.remove();
+          send.classList.remove('peeling', 'moving');
+          send.style.transform = `translateY(${toY}px)`;
+          requestAnimationFrame(() => { send.style.transition = ''; });
+          done();
+          return;
+        }
+        requestAnimationFrame(tick);
+      })(start);
+    });
   }
   const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
 
@@ -401,11 +479,10 @@
     await shut;
 
     const glide = { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' };
-    send.classList.add('on-env'); send.textContent = 'Send My Regards';
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
-      tapeMove(g.btnY, g.sealBtnY),
+      tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; }),
     ]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
@@ -418,7 +495,6 @@
   // Send My Regards: the button slides back down, the envelope opens and a blank card comes out, writing side up
   async function newLetter(){
     state = 'busy'; send.disabled = true;
-    setTimeout(() => { send.classList.remove('on-env'); send.textContent = 'Send'; }, 650);   // once it has left the envelope
     letter.value = ''; lastGood = ''; centerText();
     try { localStorage.removeItem(DRAFT); } catch (_) {}
     const g = geo();
@@ -427,7 +503,7 @@
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
-      tapeMove(g.sealBtnY, g.btnY),
+      tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = 'Send'; }),
     ]);
 
     const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
