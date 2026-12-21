@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-12">
+<meta name="build" content="2026-12-22-13">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -180,8 +180,6 @@
   .dface img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none; -webkit-user-select:none}
   .dface.front{transform:rotateY(180deg); border-radius:3px; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.42)}
   .dface.front img{filter:saturate(.88) contrast(.95) sepia(.08)}
-  /* cards further back are a little darker, so the layers read */
-  .dshade{position:absolute; inset:0; background:#000; opacity:0; transition:opacity .45s ease; pointer-events:none}
 
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
@@ -631,11 +629,10 @@
   // The card out of the envelope becomes the top of a stack of all four. Swipe the top card away and it goes to the
   // back; double-tap it or press Select to take it: Select peels off and sticks back as Send while the card turns
   // over to its writing side.
-  const SHADE = [0, .16, .28, .38];
-  // every card the same size; the ones behind sit staggered, each turned and shifted a little the other way,
-  // so their edges show around the top card (left / right / top in turn)
+  // a pile seen from straight above: every card the same size, centred on the top one, each turned and nudged a
+  // little the other way, so the edges of the ones below show all round it (not stepping upward)
   //            x (of card width)  y (of card height)  turn (deg)
-  const SLOTS = [[0, 0, 0], [-.032, -.04, -3.4], [.036, -.07, 2.8], [-.018, -.1, -1.8]];
+  const SLOTS = [[0, 0, 0], [-.018, .022, -3.6], [.02, -.02, 3.1], [-.006, -.026, -1.7]];
   function slotAt(i){                                           // fractional slots blend between neighbours
     const a = Math.max(0, Math.min(SLOTS.length - 1, i)), k = Math.floor(a), f = a - k;
     const p = SLOTS[k], q = SLOTS[Math.min(SLOTS.length - 1, k + 1)];
@@ -647,7 +644,7 @@
     return `translate(${dx}px, ${dy}px) rotate(${dr}deg) translate(${x * holder.offsetWidth}px, ${y * holder.offsetHeight}px) rotate(${r}deg) rotateY(${turn}deg)`;
   };
   function restack(){
-    stack.forEach((el, i) => { el.style.zIndex = 10 - i; el.querySelector('.dshade').style.opacity = SHADE[i]; });
+    stack.forEach((el, i) => { el.style.zIndex = 10 - i; });
   }
   async function openDeck(){
     const i0 = ORDER.indexOf(theme);
@@ -655,7 +652,7 @@
       const el = document.createElement('div');
       el.className = 'dcard'; el.dataset.theme = k;
       el.innerHTML = `<div class="dface back"><img src="${THEMES[k].writer}" alt="" draggable="false"></div>
-        <div class="dface front"><img src="${THEMES[k].front}" alt="${THEMES[k].title}" draggable="false"><i class="dshade"></i></div>`;
+        <div class="dface front"><img src="${THEMES[k].front}" alt="${THEMES[k].title}" draggable="false"></div>`;
       el.style.transform = slotT(0);
       return el;
     });
@@ -787,6 +784,42 @@
     state = 'writing'; place();
     send.textContent = 'Send';
     send.disabled = false; deckBusy = false;
+  }
+
+  // Swipe up on the writing card: it turns back to its front and the stack opens again to pick another card.
+  // What was written stays and goes onto the newly picked card. Send peels off in place and sticks back as Select.
+  async function backToDeck(){
+    if (state !== 'writing') return;
+    state = 'busy'; letter.blur(); letter.readOnly = true; send.disabled = true;
+    const g = geo();
+    const tape = tapeMove(g.btnY, g.btnY, () => { send.textContent = 'Select'; });
+    card.classList.add('turning');
+    await run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
+      { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
+    settle(card);
+    await Promise.all([openDeck(), tape]);
+    settle(send);
+    send.textContent = 'Select';
+  }
+  {
+    let start = null;
+    const begin = (x, y, target) => {
+      if (state !== 'writing' || target.closest('button, .sheet')) { start = null; return; }
+      start = { x, y, t:performance.now() };
+    };
+    const end = (x, y) => {
+      if (!start) return;
+      const dx = x - start.x, dy = y - start.y, dt = performance.now() - start.t;
+      start = null;
+      if (letter.selectionStart !== letter.selectionEnd) return;        // that was selecting text, not a swipe
+      if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5 && dt < 800) backToDeck();
+    };
+    // touch events still arrive when the page itself takes the gesture (pointer events would be cancelled then)
+    addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length === 1) begin(t.clientX, t.clientY, e.target); else start = null; }, { passive:true });
+    addEventListener('touchend', e => { const t = e.changedTouches[0]; end(t.clientX, t.clientY); }, { passive:true });
+    addEventListener('touchcancel', () => { start = null; }, { passive:true });
+    addEventListener('mousedown', e => begin(e.clientX, e.clientY, e.target));
+    addEventListener('mouseup', e => end(e.clientX, e.clientY));
   }
 
   // ---------- Writing ----------
