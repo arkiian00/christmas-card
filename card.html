@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-22-15">
+<meta name="build" content="2026-12-22-16">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -347,8 +347,9 @@
     const t = T[key] || T.christmas;
     const f = t.file;
     t.line = /^ko\b/i.test(navigator.language || '') ? t.ko : t.en;
-    t.og = t.file ? `og${t.file}.jpg` : 'og-envelope.jpg';
-    Object.assign(t, { front:`front${f}.jpg`, back:`back${f}.jpg`, front2:`front${f}@2x.jpg`, back2:`back${f}@2x.jpg` });
+    const v = t.file ? '?v=2' : '';   // v=2: rebuilt lettering; new address so phones drop old copies
+    t.og = t.file ? `og${t.file}.jpg${v}` : 'og-envelope.jpg';
+    Object.assign(t, { front:`front${f}.jpg${v}`, back:`back${f}.jpg${v}`, front2:`front${f}@2x.jpg${v}`, back2:`back${f}@2x.jpg${v}` });
     document.getElementById('frontImg').src = t.front;
     document.getElementById('backImg').src = t.back;
     document.getElementById('frontImg').alt = t.title + ' 카드 앞면';

@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-15">
+<meta name="build" content="2026-12-22-16">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -341,9 +341,10 @@
   };
   const ORDER = ['christmas', 'wishes', 'birthday', 'newyear'];
   for (const [k, t] of Object.entries(THEMES)){
-    t.front  = `front${t.file}.jpg`;
-    t.writer = `assets/writer-card-back${t.file}.png`;
-    t.og     = k === 'christmas' ? 'og-envelope.jpg' : `og${t.file}.jpg`;
+    const v = t.file ? '?v=2' : '';   // v=2: rebuilt from the attached lettering images; new address so phones and Kakao drop old copies
+    t.front  = `front${t.file}.jpg${v}`;
+    t.writer = `assets/writer-card-back${t.file}.png${v}`;
+    t.og     = k === 'christmas' ? 'og-envelope.jpg' : `og${t.file}.jpg${v}`;
     t.line   = window.IS_KO ? t.ko : t.en;
   }
   // fetch every card now, so the stack is ready the moment it opens
