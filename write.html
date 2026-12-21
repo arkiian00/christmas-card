@@ -108,7 +108,15 @@
   /* on the envelope: white 70% with a white stroke; the letters are pure white, embossed like a blind-pressed print */
   .send.on-env{
     background:rgba(255,255,255,.7); border-color:#fff; color:#fff;
-    text-shadow:0 1px 1px rgba(80,70,60,.38), 0 -1px 0 rgba(255,255,255,.95), 0 0 3px rgba(80,70,60,.16);
+    /* raised white thread, like embroidered lace: a lit top edge, a crisp edge shadow right under the letters,
+       then a softer shadow the raised letters throw onto the paper */
+    text-shadow:
+      0 -1px 0 rgba(255,255,255,1),
+      0 1px 0 rgba(120,108,96,.75),
+      0 1.5px 1px rgba(70,60,50,.55),
+      0 3px 4px rgba(50,40,30,.38),
+      0 5px 10px rgba(40,30,20,.22);
+    font-weight:600; letter-spacing:.01em;
     transition:scale .15s ease, background .6s ease, opacity .3s;
   }
   .send.on-env:active{background:rgba(255,255,255,.78)}
