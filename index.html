@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-5">
+<meta name="build" content="2026-12-22-6">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -158,7 +158,7 @@
       0 1.5px 1px rgba(70,60,50,.55),
       0 3px 4px rgba(50,40,30,.38),
       0 5px 10px rgba(40,30,20,.22);
-    font-weight:600; letter-spacing:.01em;
+    letter-spacing:.01em;
     transition:scale .15s ease, background .6s ease, opacity .3s;
   }
   .send.on-env:active{background:rgba(255,255,255,.78)}
@@ -539,11 +539,12 @@
     try { localStorage.removeItem(DRAFT); } catch (_) {}
     const g = geo();
 
+    // the button peels off and moves down while the envelope opens and the card comes out (not before it)
+    const tape = tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = 'Send'; });
     const glide = { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' };
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
-      tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = 'Send'; }),
     ]);
 
     const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
@@ -559,7 +560,7 @@
     setTimeout(() => { holder.style.zIndex = 10; }, 1700*.45);
     const turn = run(card, [{ transform:'rotateY(180deg)' }, { transform:'rotateY(360deg)' }],
       { duration:900, delay:800, easing:'cubic-bezier(.45,.05,.25,1)' });
-    await Promise.all([out, turn]);
+    await Promise.all([out, turn, tape]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
     send.style.filter = send.style.transformOrigin = '';
