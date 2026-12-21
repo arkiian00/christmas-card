@@ -115,9 +115,10 @@
   .send.moving, .send.moving:disabled{opacity:1}       /* fully visible while it is being peeled and stuck */
   /* while peeling, the button itself is invisible: its front and its rolled-up backing are drawn by two layers */
   .send.peeling{background:transparent; border-color:transparent; color:transparent; text-shadow:none}
-  .tape-front, .tape-roll, .tape-roll-in{position:absolute; inset:-1px; pointer-events:none}
-  .tape-front{display:flex; align-items:center; justify-content:center; box-sizing:border-box}
-  .tape-roll-in{border:0}
+  .peel-front, .peel-fold, .peel-flapwrap, .peel-flap{position:absolute; inset:-1px; pointer-events:none}
+  .peel-front{display:flex; align-items:center; justify-content:center; box-sizing:border-box}
+  .peel-flapwrap{inset:0; overflow:visible}
+  .peel-flap{inset:-1px; border:1px solid rgba(255,255,255,.9); box-sizing:border-box}
 
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
@@ -360,18 +361,18 @@
 
   // ---------- Motion ----------
   const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
-  // ---------- Sticker motion for the button (after the reference recording) ----------
-  // 1. peel: the right end comes off first; the loose part rolls over towards the left, showing the grey backing,
-  //    until the sticker is a half-width roll on its left half
-  // 2. move: the roll travels on a diagonal to the new place, ending on the right half (a soft shadow under it)
-  // 3. stick: the right end goes down first and the roll unrolls to the left, laying the button flat again
-  // The fold line is slanted. `after` runs mid-way (new label / style for where it lands).
+  // ---------- Sticker peel for the button ----------
+  // A vertical fold line runs across the button. Right of it the sticker has come off and is folded back over
+  // the fold (mirrored, showing its backing); left of it the sticker is still stuck. Shadows follow the fold.
+  // 1. peel: the fold travels from the right edge to 60% — the loose part folds over, its shadow grows
+  // 2. carry: the half-peeled sticker is lifted (bigger, softer shadow) and carried straight to the new place
+  // 3. stick: it is laid down left end first; the fold travels back to the right edge and the flap lies flat
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeIO = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
   const easeO = t => 1 - Math.pow(1 - t, 3);
+  const easeI = t => t * t;
   const labelOf = () => [...send.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('').trim();
   function looks(){
-    // the button's own look, read without its transition so a class change shows up at once
     const c = getComputedStyle(send);
     return { background:c.backgroundColor, border:`${c.borderTopWidth} solid ${c.borderTopColor}`, radius:c.borderTopLeftRadius,
              color:c.color, textShadow:c.textShadow, font:c.font, label:labelOf() };
@@ -382,68 +383,61 @@
       send.classList.remove('peeling');
       let look = looks();
       send.classList.add('moving', 'peeling');
-      const front = document.createElement('span'), roll = document.createElement('span'), rollIn = document.createElement('span');
-      front.className = 'tape-front'; roll.className = 'tape-roll'; rollIn.className = 'tape-roll-in';
-      roll.appendChild(rollIn);
+      const mk = c => { const el = document.createElement('span'); el.className = c; return el; };
+      const front = mk('peel-front'), fold = mk('peel-fold'), flapWrap = mk('peel-flapwrap'), flap = mk('peel-flap');
+      flapWrap.appendChild(flap);
       const dress = l => {
         Object.assign(front.style, { background:l.background, border:l.border, borderRadius:l.radius, color:l.color, textShadow:l.textShadow, font:l.font });
         front.textContent = l.label;
-        rollIn.style.borderRadius = l.radius;
+        fold.style.borderRadius = flap.style.borderRadius = l.radius;
       };
       dress(look);
-      send.append(front, roll);
+      send.append(front, fold, flapWrap);
 
-      const W = send.offsetWidth, H = send.offsetHeight, S = H * .28;     // S: how far the fold leans
-      const half = W / 2;
-      // a band between fold lines at x=a and x=b (each line leans: top at x+S, bottom at x-S)
-      const band = (a, b) => `polygon(${a+S}px 0, ${b+S}px 0, ${b-S}px ${H}px, ${a-S}px ${H}px)`;
-      // the rolled part: the same band, with rounded corners (soft on the outer edge, tight at the fold)
-      const rr = (pts, rads) => {
-        const n = pts.length; let d = '';
-        for (let i = 0; i < n; i++){
-          const p = pts[i], q = pts[(i + n - 1) % n], r = pts[(i + 1) % n];
-          const lim = (u, v) => Math.min(rads[i], Math.hypot(v[0]-u[0], v[1]-u[1]) / 2);
-          const k1 = lim(p, q) / Math.hypot(q[0]-p[0], q[1]-p[1]), k2 = lim(p, r) / Math.hypot(r[0]-p[0], r[1]-p[1]);
-          const a = [p[0] + (q[0]-p[0])*k1, p[1] + (q[1]-p[1])*k1], b = [p[0] + (r[0]-p[0])*k2, p[1] + (r[1]-p[1])*k2];
-          d += (i ? 'L' : 'M') + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + 'Q' + p[0].toFixed(1) + ' ' + p[1].toFixed(1) + ' ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1);
-        }
-        return `path('${d}Z')`;
-      };
-      const R = H * .42, r = H * .1;
-      const rollBand = (a, b) => rr([[a+S, 0], [b+S, 0], [b-S, H], [a-S, H]], [R, r, r, R]);
-      const ang = 90 - Math.atan2(2*S, H) * 180 / Math.PI;               // gradient runs across the fold
-      const shade = (a, b) => `linear-gradient(${ang}deg, #cfcfcb ${a}px, #e9e9e6 ${lerp(a, b, .45)}px, #f7f7f5 ${lerp(a, b, .82)}px, #ffffff ${b}px)`;
-      function draw(frontClip, a, b, y, rot, lift){
-        front.style.clipPath = frontClip;
-        rollIn.style.clipPath = b - a > .5 ? rollBand(a, b) : 'polygon(0 0,0 0,0 0)';
-        rollIn.style.background = shade(a, b);
-        roll.style.filter = `drop-shadow(${1 + lift*2}px ${2 + lift*7}px ${3 + lift*8}px rgba(0,0,0,${.16 + lift*.14}))`;
-        send.style.transform = `translateY(${y}px) rotate(${rot}deg) scale(${1 + lift*.03})`;
+      const W = send.offsetWidth + 2;                    // the layers sit at inset:-1px, so they are 2px wider
+      const PEEL = .6;                                   // the fold stops at 60% from the left while carried
+      // f: fold position from the left; lift: 0 stuck .. 1 carried
+      function draw(f, y, lift){
+        const off = W - f;                               // width that has come off
+        front.style.clipPath = `inset(0 ${off}px 0 0)`;
+        // shadow the folded flap throws on the stuck part, just left of the fold
+        fold.style.clipPath = `inset(0 ${off}px 0 0)`;
+        fold.style.background = `linear-gradient(90deg, rgba(0,0,0,0) ${f - 34}px, rgba(0,0,0,${.05 + .12 * Math.min(1, off / (W*.25))}) ${f - 1}px, rgba(0,0,0,0) ${f}px)`;
+        // the flap: the part right of the fold, mirrored onto the left of it, seen from the back.
+        // It stands up a little from the fold (rotateY < 180), more while being carried.
+        flap.style.clipPath = off > .5 ? `inset(0 0 0 ${f}px)` : 'inset(0 0 0 100%)';
+        flap.style.transformOrigin = `${f}px 50%`;
+        flap.style.transform = `perspective(900px) rotateY(${180 - 14 - lift*10}deg)`;
+        flap.style.background = `linear-gradient(90deg, #d6d5d0 ${f}px, #ffffff ${f + Math.min(7, off*.3)}px, #f5f4f1 ${f + off*.35}px, #e4e3df ${f + off*.85}px, #dcdbd6 ${W}px)`;   // rounded crease, then the backing
+        flapWrap.style.filter = `drop-shadow(${-2 - lift*3}px ${1 + lift*3}px ${3 + lift*4}px rgba(0,0,0,${.18 + lift*.08}))`;
+        // the whole sticker: a light contact shadow, lifted and larger while carried
+        send.style.filter = lift > .01 ? `drop-shadow(0 ${lift*10}px ${lift*14}px rgba(0,0,0,${lift*.22}))` : '';
+        send.style.transform = `translateY(${y}px) scale(${1 + lift*.035})`;
       }
-      const T1 = 420, T2 = 560, T3 = 480, start = performance.now();
+      const T1 = 520, T2 = 620, T3 = 560, start = performance.now();
       let swapped = false;
       (function tick(now){
         const e = now - start;
-        if (e >= T1 && !swapped){                           // half-way: new label / style for where it lands
+        if (e >= T1 && !swapped){                        // while carried: new label / style for where it lands
           swapped = true;
           after && after();
           send.classList.remove('peeling');
-          if (!front.isConnected) send.append(front, roll);   // a label change may have wiped the children
+          if (!front.isConnected) send.append(front, fold, flapWrap);   // a label change may have wiped the children
           look = looks(); send.classList.add('peeling'); dress(look);
         }
-        if (e < T1){                                         // 1. peel from the right
-          const t = easeIO(e / T1), f = W - t*half;          // fold travels from the right edge to the middle
-          draw(band(-S - 4, f), f - t*half, f, fromY + 3*t, -1.5*t, t*.5);
-        } else if (e < T1 + T2){                             // 2. travel on a diagonal
-          const t = easeIO((e - T1) / T2), a = t*half;       // the roll slides from the left half to the right half
-          const arc = Math.sin(Math.PI * t) * -10;
-          draw('polygon(0 0,0 0,0 0)', a, a + half, lerp(fromY + 3, toY - 3, t) + arc, lerp(-1.5, 1.5, t) - Math.sin(Math.PI*t)*2, .5 + Math.sin(Math.PI*t)*.5);
-        } else if (e < T1 + T2 + T3){                        // 3. stick: right end down first, roll moves left
-          const t = easeO((e - T1 - T2) / T3), f = W - t*W, c = Math.min(f, half);
-          draw(band(f, W + S + 4), f - c, f, toY - 3 + 3*t, 1.5*(1 - t), .5*(1 - t));
+        if (e < T1){                                     // 1. peel from the right
+          const t = easeIO(e / T1);
+          draw(lerp(W, W*PEEL, t), fromY, easeI(Math.max(0, (t - .55) / .45)) * .6);
+        } else if (e < T1 + T2){                         // 2. carry
+          const t = easeIO((e - T1) / T2);
+          draw(W*PEEL, lerp(fromY, toY, t), .6 + Math.sin(Math.PI * t) * .4);
+        } else if (e < T1 + T2 + T3){                    // 3. stick: left end down, the flap unfolds to the right
+          const t = easeO((e - T1 - T2) / T3);
+          draw(lerp(W*PEEL, W, t), toY, .6 * (1 - Math.min(1, t * 2.2)));
         } else {
-          front.remove(); roll.remove();
+          front.remove(); fold.remove(); flapWrap.remove();
           send.classList.remove('peeling', 'moving');
+          send.style.filter = '';
           send.style.transform = `translateY(${toY}px)`;
           requestAnimationFrame(() => { send.style.transition = ''; });
           done();
