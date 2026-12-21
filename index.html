@@ -2,6 +2,31 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="build" content="2026-12-22-1">
+<meta http-equiv="Cache-Control" content="no-cache">
+<script>
+  // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
+  // On open, ask the server for its current copy; if its build differs, reload onto the new one.
+  (function(){
+    const mine = document.querySelector('meta[name=build]').content;
+    function check(){
+      fetch(location.pathname + '?nc=' + Date.now(), { cache:'no-store' })
+        .then(r => r.ok ? r.text() : '')
+        .then(t => {
+          const m = t.match(/<meta name="build" content="([^"]+)"/);
+          if (!m || m[1] === mine) return;
+          const key = 'build-reload-' + m[1];
+          if (sessionStorage.getItem(key)) return;        // reload once per build, never loop
+          sessionStorage.setItem(key, '1');
+          const u = new URL(location.href);
+          u.searchParams.set('v', m[1]);                   // a new address, so the stale copy is skipped
+          location.replace(u.href);
+        }).catch(() => {});
+    }
+    check();
+    addEventListener('pageshow', e => { if (e.persisted) check(); });   // also when the phone restores it from memory
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Merry Christmas</title>
