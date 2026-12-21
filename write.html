@@ -105,8 +105,14 @@
   .send:focus-visible{outline:2px solid #fff; outline-offset:3px}
   .send:disabled{opacity:.55; cursor:default}
   /* sitting on the pale envelope: a solid grey (what the half-white button looks like on black), so the letters read */
-  .send.on-env{background:rgba(112,112,112,.94); transition:scale .15s ease, background .6s ease, opacity .3s}
-  .send.on-env:active{background:rgba(128,128,128,.96)}
+  /* on the envelope: white 70% with a white stroke; the letters are pure white, embossed like a blind-pressed print */
+  .send.on-env{
+    background:rgba(255,255,255,.7); border-color:#fff; color:#fff;
+    text-shadow:0 1px 1px rgba(80,70,60,.38), 0 -1px 0 rgba(255,255,255,.95), 0 0 3px rgba(80,70,60,.16);
+    transition:scale .15s ease, background .6s ease, opacity .3s;
+  }
+  .send.on-env:active{background:rgba(255,255,255,.78)}
+  .send.moving, .send.moving:disabled{opacity:1}       /* fully visible while it is being peeled and stuck */
 
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
@@ -349,6 +355,26 @@
 
   // ---------- Motion ----------
   const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
+  // the button moves like masking tape: its left end peels up first, it travels lifted with a soft shadow,
+  // then the left end touches down and the rest is pressed flat towards the right
+  function tapeMove(fromY, toY, duration = 1150){
+    const P = 'perspective(700px)', midY = (fromY + toY) / 2 - 14;
+    const f = (o, y, rz, ry, origin, sh) => ({ offset:o,
+      transform:`${P} translateY(${y}px) rotate(${rz}deg) rotateY(${ry}deg)`, transformOrigin:origin,
+      filter:`drop-shadow(0 ${sh}px ${sh * 1.6}px rgba(0,0,0,${(sh * .045).toFixed(3)}))` });
+    send.classList.add('moving');
+    return run(send, [
+      f(0,    fromY,       0,    0, '100% 50%', 0),
+      f(.16,  fromY - 2,  -2.5, -34, '100% 50%', 3),          // left end peels away
+      f(.34,  fromY - 12, -4,  -12, '100% 50%', 8),           // whole strip off the paper
+      f(.5,   midY,        0,    0, '100% 50%', 10),
+      f(.501, midY,        0,    0, '0% 50%',   10),          // (flat here, so switching the hinge side is invisible)
+      f(.66,  toY - 12,    3.5,  12, '0% 50%',   8),
+      f(.84,  toY - 2,     1.5,  30, '0% 50%',   3),          // left end sticks, right end still up
+      f(.94,  toY,         0,    6, '0% 50%',   1),
+      f(1,    toY,         0,    0, '0% 50%',   0),           // pressed flat
+    ], { duration, easing:'cubic-bezier(.4,0,.3,1)' }).then(() => send.classList.remove('moving'));
+  }
   const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
 
   // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre
@@ -375,14 +401,15 @@
     await shut;
 
     const glide = { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' };
-    send.classList.add('on-env');
+    send.classList.add('on-env'); send.textContent = 'Send My Regards';
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
-      run(send, [{ transform:`translateY(${g.btnY}px)` }, { transform:`translateY(${g.sealBtnY}px)` }], glide),
+      tapeMove(g.btnY, g.sealBtnY),
     ]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
+    send.style.filter = send.style.transformOrigin = '';
     state = 'sealed'; place();
     send.textContent = 'Send My Regards';
     send.disabled = false;
@@ -391,7 +418,7 @@
   // Send My Regards: the button slides back down, the envelope opens and a blank card comes out, writing side up
   async function newLetter(){
     state = 'busy'; send.disabled = true;
-    send.classList.remove('on-env');
+    setTimeout(() => { send.classList.remove('on-env'); send.textContent = 'Send'; }, 650);   // once it has left the envelope
     letter.value = ''; lastGood = ''; centerText();
     try { localStorage.removeItem(DRAFT); } catch (_) {}
     const g = geo();
@@ -400,7 +427,7 @@
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
-      run(send, [{ transform:`translateY(${g.sealBtnY}px)` }, { transform:`translateY(${g.btnY}px)` }], glide),
+      tapeMove(g.sealBtnY, g.btnY),
     ]);
 
     const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
@@ -419,6 +446,7 @@
     await Promise.all([out, turn]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
+    send.style.filter = send.style.transformOrigin = '';
     card.style.transform = ''; card.classList.remove('turning');
     state = 'writing'; place();
     send.textContent = 'Send';
