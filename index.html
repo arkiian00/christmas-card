@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-11">
+<meta name="build" content="2026-12-22-12">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -632,8 +632,20 @@
   // back; double-tap it or press Select to take it: Select peels off and sticks back as Send while the card turns
   // over to its writing side.
   const SHADE = [0, .16, .28, .38];
-  const gapY = () => holder.offsetHeight * .075;                // how far each card behind peeks out above
-  const slotT = (i, pre = '') => `${pre} translateY(${-i * gapY()}px) scale(${1 - i * .045}) rotateY(180deg)`;
+  // every card the same size; the ones behind sit staggered, each turned and shifted a little the other way,
+  // so their edges show around the top card (left / right / top in turn)
+  //            x (of card width)  y (of card height)  turn (deg)
+  const SLOTS = [[0, 0, 0], [-.032, -.04, -3.4], [.036, -.07, 2.8], [-.018, -.1, -1.8]];
+  function slotAt(i){                                           // fractional slots blend between neighbours
+    const a = Math.max(0, Math.min(SLOTS.length - 1, i)), k = Math.floor(a), f = a - k;
+    const p = SLOTS[k], q = SLOTS[Math.min(SLOTS.length - 1, k + 1)];
+    return p.map((v, j) => v + (q[j] - v) * f);
+  }
+  // always the same list of functions, so animations between any two of them interpolate cleanly
+  const slotT = (i, dx = 0, dy = 0, dr = 0, turn = 180) => {
+    const [x, y, r] = slotAt(i);
+    return `translate(${dx}px, ${dy}px) rotate(${dr}deg) translate(${x * holder.offsetWidth}px, ${y * holder.offsetHeight}px) rotate(${r}deg) rotateY(${turn}deg)`;
+  };
   function restack(){
     stack.forEach((el, i) => { el.style.zIndex = 10 - i; el.querySelector('.dshade').style.opacity = SHADE[i]; });
   }
@@ -687,7 +699,7 @@
     const side = ux >= 0 ? 1 : -1;
     const ox = ux * W * 1.08, oy = uy * W * .55;
     const now = top.style.transform;
-    await run(top, [{ transform:now }, { transform:slotT(0, `translate(${ox}px, ${oy}px) rotate(${side * 12}deg)`) }],
+    await run(top, [{ transform:now }, { transform:slotT(0, ox, oy, side * 12) }],
       { duration:300, easing:'cubic-bezier(.25,.6,.35,1)' });
     settle(top);
     stack.push(stack.shift());                                   // it is now the last one
@@ -697,7 +709,7 @@
     await Promise.all([
       run(top, [
         { transform:top.style.transform },
-        { transform:slotT(last, `translate(${ox * .45}px, ${-gapY() * 2}px) rotate(${side * 5}deg)`), offset:.45 },
+        { transform:slotT(last, ox * .45, -holder.offsetHeight * .15, side * 5), offset:.45 },
         { transform:slotT(last) }
       ], { duration:620, easing:'cubic-bezier(.4,0,.2,1)' }),
       ...stack.slice(0, last).map((el, i) =>
@@ -722,7 +734,7 @@
     drag.trail.push([now, e.clientX, e.clientY]);
     while (drag.trail.length > 2 && now - drag.trail[0][0] > 100) drag.trail.shift();
     const W = holder.offsetWidth, p = Math.min(1, Math.hypot(drag.dx, drag.dy) / (W * .45));
-    stack[0].style.transform = slotT(0, `translate(${drag.dx}px, ${drag.dy * .55}px) rotate(${drag.dx * .05}deg)`);
+    stack[0].style.transform = slotT(0, drag.dx, drag.dy * .55, drag.dx * .05);
     stack.slice(1).forEach((el, i) => el.style.transform = slotT(i + 1 - p * .5));   // the ones behind lean forward
   });
   function endDrag(e, cancelled){
@@ -763,7 +775,7 @@
     setTheme(top.dataset.theme);
     const tape = tapeMove(g.btnY, g.btnY, () => { send.textContent = 'Send'; });
     const rest = stack.slice(1).map(el => foldAway(el, 520));
-    const turn = run(top, [{ transform:top.style.transform }, { transform:'translateY(0px) scale(1) rotateY(360deg)' }],
+    const turn = run(top, [{ transform:top.style.transform }, { transform:slotT(0, 0, 0, 0, 360) }],
       { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' });
     await Promise.all([turn, ...rest]);
     // the real card takes over, writing side up, exactly where the top card is
