@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Write a Christmas Card</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Merry Christmas">
+<meta property="og:description" content="크리스마스 엽서를 써서 보내보세요 🎄">
+<meta property="og:image" content="https://arkiian00.github.io/christmas-card/og-envelope.jpg">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="800">
+<meta name="twitter:card" content="summary_large_image">
 <script>
   // KakaoTalk / LINE in-app browsers block the phone's share sheet, so reopen this page in the default browser
   (() => {
@@ -101,7 +108,7 @@
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
 
-  /* archive (top right), same round translucent button as the shared screen's replay */
+  /* round translucent buttons (home top left, share top right), same as the shared screen's replay */
   .archive{
     position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; z-index:68;
     width:38px; height:38px; border-radius:50%; border:0;
@@ -141,31 +148,6 @@
   .targets svg{width:24px; height:24px}
   .targets i.kakao{background:#FEE500}
   .sheet .cancel{display:block; width:100%; margin-top:20px; padding:14px; border:0; border-radius:14px; background:rgba(255,255,255,.08); color:inherit; font:15px/1 inherit; cursor:pointer}
-
-  /* ---------- Archive: Figma frame 42:33. Sent cards in a stack, swipe up/down to move through them ---------- */
-  .archive-view{position:fixed; inset:0; z-index:65; background:#000 url("assets/writer-bg.svg") center/cover no-repeat; opacity:0; pointer-events:none; transition:opacity .35s; touch-action:none; overflow:hidden}
-  .archive-view.open{opacity:1; pointer-events:auto}
-  .archive-view .pearls{position:fixed}
-  /* frame coordinates: y is measured from the frame's centre line (749u) so the layout stays centred on any phone */
-  .deck{position:absolute; left:50%; top:calc(50% + (708.77 - 749) * var(--u)); width:0; height:0}
-  .deck .card{
-    position:absolute; left:calc(var(--cardW) / -2); top:calc(var(--cardH) / -2);
-    width:var(--cardW); height:var(--cardH); container-type:inline-size;
-    transform-origin:50% 50%; will-change:transform, opacity;
-  }
-  .deck .card.shadow{box-shadow:0 calc(-4 * var(--u)) calc(4 * var(--u)) rgba(0,0,0,.25)}   /* Figma: 0 -4 4 #00000040 */
-  .deck.shift .card{transition:transform .45s cubic-bezier(.2,.8,.2,1), opacity .45s}
-  .deck .card.removing{transition:transform .32s ease-in, opacity .32s ease-in}
-  .delete{right:62px}                                  /* same round button, left of the close button */
-  .delete:disabled{opacity:.35; cursor:default}
-  .deck .card img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none; -webkit-user-select:none}
-  .deck .msg{
-    position:absolute; left:13%; right:13%; top:21%; bottom:18%;
-    display:flex; flex-direction:column; justify-content:center;
-    font-family:var(--serif); color:var(--ink); font-size:calc(14 / 611 * 100cqw); line-height:1.45;
-    text-align:center; white-space:pre-wrap; overflow-wrap:anywhere; overflow:hidden; pointer-events:none;
-  }
-  .resend{top:calc(50% + (967 - 749) * var(--u))}      /* same button as Send, at Figma y 967 */
 
   .toast{
     position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
@@ -221,22 +203,14 @@
     </div>
   </div>
 
-  <button id="send" class="send centered" type="button">Send</button>
+  <button id="send" class="send centered" type="button">Send My Regards</button>
 </div>
 <button id="home" class="archive home" type="button" aria-label="처음 화면으로">
   <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>
 </button>
-<button id="archive" class="archive" type="button" aria-label="보관함">
-  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9"/><path d="M10 13h4"/></svg>
+<button id="sharePage" class="archive" type="button" aria-label="이 페이지 공유하기">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5"/><path d="M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>
 </button>
-<div class="archive-view" id="archiveView" aria-hidden="true">
-  <div class="pearls" id="archivePearls"></div>
-  <div class="deck" id="deck"></div>
-  <button id="deleteCard" class="archive delete" type="button" aria-label="이 엽서 삭제">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M9 7V4.5h6V7"/><path d="M6 7l1 12.5a1 1 0 0 0 1 .9h8a1 1 0 0 0 1-.9L18 7"/><path d="M10 11v6M14 11v6"/></svg>
-  </button>
-  <button id="resend" class="send resend centered" type="button">Resend</button>
-</div>
 
 <div class="sheet-bg" id="sheetBg"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
@@ -336,23 +310,23 @@
     const envY = topY + drop;
     const cardY = topY + CARD_LOWER;
     const btnY = envY + envHalf + gap;
-    const sealedEnvY = -(gap + btnH) / 2;                      // envelope + button centred
-    const lift = sealedEnvY - envY;                            // how far the sealed group glides up
+    const lift = -envY;                                        // sealed: the envelope glides to the screen centre
+    const sealBtnY = -btnH / 2;                                // and the button sits in the middle of it
     const peakY = envY - envHalf - cardH * (1 + k) / 4 - 8;    // card just clear of the envelope's top edge
-    return { k, cardY, envY, btnY, lift, peakY };
+    return { k, cardY, envY, btnY, lift, peakY, sealBtnY };
   };
 
   const envT = (y) => `translateY(${y}px) scale(${ENV_SCALE})`;
   const setEnv = (y) => parts.forEach(p => p.style.transform = envT(y));
-  const FLAP_OPEN = 'perspective(1000px) rotateX(180deg)', FLAP_SHUT = 'perspective(1000px) rotateX(0deg)';
 
-  let state = 'writing';          // writing | busy | sealed
+  const FLAP_OPEN = 'perspective(1000px) rotateX(180deg)', FLAP_SHUT = 'perspective(1000px) rotateX(0deg)';
+  let state = 'sealed';           // writing | busy | sealed (first screen: sealed)
   function place(){
     const g = geo();
     if (state === 'sealed'){
       setEnv(g.envY + g.lift);
       holder.style.transform = `translateY(${g.envY + g.lift}px) scale(${g.k})`;
-      send.style.transform = `translateY(${g.btnY + g.lift}px)`;
+      send.style.transform = `translateY(${g.sealBtnY}px)`;
     } else {
       setEnv(g.envY);
       holder.style.transform = `translateY(${g.cardY}px) rotate(${TILT}deg)`;
@@ -360,7 +334,11 @@
     }
   }
   buildEnvelope();
-  flap.style.transform = FLAP_OPEN;
+  // first screen: the card is already in the closed envelope, illustration side up
+  flap.style.transform = FLAP_SHUT; flapwrap.style.zIndex = 5;
+  holder.style.zIndex = 3;
+  card.classList.add('turning'); card.style.transform = 'rotateY(180deg)';
+  letter.readOnly = true;
   place();
   let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state !== 'busy'){ buildEnvelope(); place(); } }, 120); });
 
@@ -395,16 +373,16 @@
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
-      run(send, [{ transform:`translateY(${g.btnY}px)` }, { transform:`translateY(${g.btnY + g.lift}px)` }], glide),
+      run(send, [{ transform:`translateY(${g.btnY}px)` }, { transform:`translateY(${g.sealBtnY}px)` }], glide),
     ]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
     state = 'sealed'; place();
-    send.textContent = 'New letter';
+    send.textContent = 'Send My Regards';
     send.disabled = false;
   }
 
-  // New letter: the envelope opens and a blank card comes out, writing side up
+  // Send My Regards: the button slides back down, the envelope opens and a blank card comes out, writing side up
   async function newLetter(){
     state = 'busy'; send.disabled = true;
     letter.value = ''; lastGood = ''; centerText();
@@ -415,7 +393,7 @@
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
-      run(send, [{ transform:`translateY(${g.btnY + g.lift}px)` }, { transform:`translateY(${g.btnY}px)` }], glide),
+      run(send, [{ transform:`translateY(${g.sealBtnY}px)` }, { transform:`translateY(${g.btnY}px)` }], glide),
     ]);
 
     const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
@@ -507,16 +485,8 @@
     clearTimeout(t); t = setTimeout(() => toast.classList.remove('show'), 2200);
   }
 
-  // ---------- Archive of sent cards (kept on this device) ----------
-  const ARCHIVE = 'xmas-card-archive';
-  const loadArchive = () => { try { return JSON.parse(localStorage.getItem(ARCHIVE)) || []; } catch (_) { return []; } };
-  function saveToArchive(text, url){
-    const list = loadArchive();
-    if (list[0] && list[0].url === url) return;           // same card shared twice in a row
-    list.unshift({ text, url, at: Date.now() });
-    try { localStorage.setItem(ARCHIVE, JSON.stringify(list.slice(0, 100))); } catch (_) {}
-  }
-  function delivered(text, url){ saveToArchive(text, url); sealCard(); }
+  // the archive was removed: delete whatever it kept on this device
+  try { localStorage.removeItem('xmas-card-archive'); } catch (_) {}
 
   // ---------- Sending ----------
   send.addEventListener('click', async () => {
@@ -531,7 +501,7 @@
       flash('엽서에 내용을 먼저 적어주세요');
       return;
     }
-    shareCard(text, cardLink(text), () => delivered(text, cardLink(text)));
+    shareCard(text, cardLink(text), sealCard);
   });
 
   // native share sheet where the browser has one (Safari, Chrome on phones), otherwise our own Sharing link sheet
@@ -562,14 +532,14 @@
       document.head.appendChild(sc);
     });
   }
-  async function shareKakao(url){
+  async function shareKakao(url, text = SHARE_TEXT){
     if (await loadKakao()){
       const link = { mobileWebUrl:url, webUrl:url };
       Kakao.Share.sendDefault({
         objectType:'feed',
-        content:{ title:'Merry Christmas', description:SHARE_TEXT,
+        content:{ title:'Merry Christmas', description:text,
                   imageUrl:new URL('og-envelope.jpg', location.href).href, imageWidth:1600, imageHeight:800, link },
-        buttons:[{ title:'엽서 열어보기', link }],
+        buttons:[{ title: text === SHARE_TEXT ? '엽서 열어보기' : '엽서 쓰러 가기', link }],
       });
       return true;
     }
@@ -578,9 +548,9 @@
   }
 
   const sheet = $('sheet'), sheetBg = $('sheetBg');
-  let sheetUrl = '', sheetDone = null;
-  function openSheet(url, done){
-    sheetUrl = url; sheetDone = done;
+  let sheetUrl = '', sheetDone = null, sheetText = SHARE_TEXT;
+  function openSheet(url, done, text = SHARE_TEXT){
+    sheetUrl = url; sheetDone = done; sheetText = text;
     loadKakao();
     $('sheetUrl').textContent = url.replace(/^https?:\/\//, '');
     sheet.classList.add('open'); sheetBg.classList.add('open');
@@ -595,10 +565,10 @@
 
   sheet.addEventListener('click', async e => {
     const b = e.target.closest('[data-to]'); if (!b) return;
-    const to = b.dataset.to, u = encodeURIComponent(sheetUrl), msg = encodeURIComponent(SHARE_TEXT + '\n' + sheetUrl);
+    const to = b.dataset.to, u = encodeURIComponent(sheetUrl), msg = encodeURIComponent(sheetText + '\n' + sheetUrl);
     if (to === 'open'){ window.open(sheetUrl, '_blank'); return; }      // just a look, not sent
     if (to === 'kakao'){
-      if (!(await shareKakao(sheetUrl))) return;
+      if (!(await shareKakao(sheetUrl, sheetText))) return;
     } else if (to === 'copy'){
       if (!(await copy(sheetUrl))) return;
     } else {
@@ -606,7 +576,7 @@
         sms: `sms:?&body=${msg}`,
         mail: `mailto:?subject=${encodeURIComponent('Merry Christmas')}&body=${msg}`,
         line: `https://social-plugins.line.me/lineit/share?url=${u}`,
-        x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(SHARE_TEXT)}&url=${u}`,
+        x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(sheetText)}&url=${u}`,
         facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
       }[to];
       if (to === 'sms' || to === 'mail') location.href = href; else window.open(href, '_blank');
@@ -621,153 +591,23 @@
     catch (_) { return prompt('이 링크를 복사해서 보내주세요', url) !== null; }
   }
 
-  // ---------- Archive view: stacked cards, newest in front ----------
-  // Stack from Figma 42:33 (card 611 × 434u): front card scale 1.0404 at y 708.77, then 1.02 at 660.34, then 1 at 609.
-  // Swipe up: the front card lifts, tips back and tucks in behind the stack (a loop). Swipe down: the back card comes forward.
-  const archiveView = $('archiveView'), deck = $('deck'), resend = $('resend'), archiveBtn = $('archive'), delBtn = $('deleteCard');
-  $('archivePearls').innerHTML = $('pearls').innerHTML;
-  const ARCHIVE_ICON = archiveBtn.innerHTML;
-  const CLOSE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-  const esc = s => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
-  const STACK_Y = [0, 660.34 - 708.77, 609 - 708.77];       // u, relative to the front card
-  const STACK_S = [635.684 / 611, 623.22 / 611, 1];
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const mod = (a, n) => ((a % n) + n) % n;
-
-  let cards = [], list = [], pos = 0;                      // pos grows without bound; front card = mod(round(pos), n)
-  const unit = () => holder.offsetWidth / 611;
-  const frontIndex = () => cards.length ? mod(Math.round(pos), cards.length) : 0;
-
-  // where a card at stack depth d sits (d = 0 front, 1, 2; deeper ones wait hidden behind the third)
-  function slot(d){
-    const u = unit();
-    if (d <= 2){
-      const i = Math.min(1, Math.floor(d)), t = d - i;
-      return { y:lerp(STACK_Y[i], STACK_Y[i + 1], t) * u, s:lerp(STACK_S[i], STACK_S[i + 1], t), o:1 };
+  // ---------- Share this page (top right): the writer page itself, through the phone's share sheet ----------
+  const PAGE_TEXT = '크리스마스 엽서를 써서 보내보세요 🎄';
+  $('sharePage').addEventListener('click', async () => {
+    const url = location.origin + location.pathname;          // the plain writer page, without any extras
+    const data = { title:'Merry Christmas', text:PAGE_TEXT, url };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
+      try { await navigator.share(data); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
     }
-    return { y:STACK_Y[2] * u, s:STACK_S[2], o:Math.max(0, 3 - d) };
-  }
-  function placeCard(el, y, s, o, z, rx = 0){
-    el.style.transform = `perspective(1200px) translateY(${y}px) scale(${s}) rotateX(${rx}deg)`;
-    el.style.opacity = o; el.style.zIndex = z;
-  }
+    openSheet(url, null, PAGE_TEXT);
+  });
 
-  function layoutDeck(){
-    const n = cards.length;
-    cards.forEach((el, k) => {
-      const d = n > 1 ? mod(k - pos + 1, n) - 1 : 0;       // -1..0: on its way from the front to the back
-      if (d >= 0){
-        const p = slot(d);
-        placeCard(el, p.y, p.s, p.o, 1000 - Math.round(d * 10));
-        el.classList.toggle('shadow', d < 1.5);
-      } else {
-        const t = -d, back = slot(Math.min(n - 1, 2)), arc = Math.sin(Math.PI * t);
-        const lift = holder.offsetHeight * .95;            // rises clear of the stack before tucking in
-        placeCard(el, lerp(0, back.y, t) - arc * lift, lerp(STACK_S[0], back.s, t), 1,
-              t < .5 ? 2000 : 0, arc * 18);                // over the stack on the way up, behind it on the way down
-        el.classList.toggle('shadow', t < .5);
-      }
-    });
-  }
-
-  let tween = 0;
-  function animateTo(target, ms = 520){
-    cancelAnimationFrame(tween);
-    const from = pos, t0 = performance.now();
-    const ease = t => 1 - Math.pow(1 - t, 3);
-    const step = now => {
-      const t = Math.min(1, (now - t0) / ms);
-      pos = lerp(from, target, ease(t)); layoutDeck();
-      if (t < 1) tween = requestAnimationFrame(step);
-    };
-    tween = requestAnimationFrame(step);
-  }
-
-  function renderDeck(){
-    const shown = list.length ? list : [{ text:'' }];       // nothing saved: one blank card
-    deck.innerHTML = shown.map(c =>
-      `<div class="card"><img src="assets/writer-card-back.png" alt=""><div class="msg">${esc(c.text)}</div></div>`).join('');
-    cards = [...deck.children];
-    resend.disabled = delBtn.disabled = !list.length;
-  }
-  function openArchive(){
-    list = loadArchive(); pos = 0;
-    renderDeck(); layoutDeck();
-    archiveView.classList.add('open'); archiveView.setAttribute('aria-hidden', 'false');
-    archiveBtn.innerHTML = CLOSE_ICON; archiveBtn.setAttribute('aria-label', '보관함 닫기');
-    letter.blur();
-  }
-  function closeArchive(){
-    archiveView.classList.remove('open'); archiveView.setAttribute('aria-hidden', 'true');
-    archiveBtn.innerHTML = ARCHIVE_ICON; archiveBtn.setAttribute('aria-label', '보관함');
-  }
-  archiveBtn.addEventListener('click', () => archiveView.classList.contains('open') ? closeArchive() : openArchive());
-
-  // Home: back to a fresh writing card. The current card goes into the envelope and a blank one comes out.
-  $('home').addEventListener('click', async () => {
-    if (state === 'busy') return;
+  // Home: the card goes into the envelope, which settles in the middle with Send My Regards on it
+  $('home').addEventListener('click', () => {
+    if (state !== 'writing') return;          // already sealed (or moving)
     closeSheet();
-    if (archiveView.classList.contains('open')) closeArchive();
-    if (state === 'writing'){ await sealCard(); send.textContent = 'Send'; }   // nothing was sent: keep the label
-    newLetter();
-  });
-  addEventListener('resize', () => { if (archiveView.classList.contains('open')) layoutDeck(); });
-
-  // vertical swipe anywhere on the archive screen; it loops, so there is no first or last card
-  let drag = null;
-  archiveView.addEventListener('pointerdown', e => {
-    if (e.target.closest('button') || cards.length < 2) return;
-    cancelAnimationFrame(tween);
-    drag = { y:e.clientY, t:performance.now(), start:pos };
-    try { archiveView.setPointerCapture(e.pointerId); } catch (_) {}
-  });
-  archiveView.addEventListener('pointermove', e => {
-    if (!drag) return;
-    pos = drag.start - (e.clientY - drag.y) / (innerHeight * .5);   // drag up = forward
-    layoutDeck();
-  });
-  const endDrag = e => {
-    if (!drag) return;
-    const dy = e.clientY - drag.y, v = dy / Math.max(1, performance.now() - drag.t);
-    let target = Math.round(pos);
-    const base = Math.round(drag.start);
-    if (target === base){ if (dy < -50 || v < -.45) target++; else if (dy > 50 || v > .45) target--; }
-    drag = null; animateTo(target);
-  };
-  archiveView.addEventListener('pointerup', endDrag);
-  archiveView.addEventListener('pointercancel', endDrag);
-  let wheelLock = false;
-  archiveView.addEventListener('wheel', e => {             // desktop: scroll wheel / trackpad
-    e.preventDefault();
-    if (wheelLock || Math.abs(e.deltaY) < 12 || cards.length < 2) return;
-    wheelLock = true; setTimeout(() => wheelLock = false, 560);
-    animateTo(Math.round(pos) + (e.deltaY > 0 ? 1 : -1));
-  }, { passive:false });
-
-  resend.addEventListener('click', () => {
-    const c = list[frontIndex()]; if (c) shareCard(c.text, c.url, null);
-  });
-
-  // delete the front card: it drops away, the cards behind it step forward
-  delBtn.addEventListener('click', () => {
-    if (!list.length || drag) return;
-    if (!confirm('이 엽서를 보관함에서 삭제할까요?')) return;
-    cancelAnimationFrame(tween);
-    const f = frontIndex(), gone = cards[f];
-    gone.classList.add('removing');
-    placeCard(gone, holder.offsetHeight * .35, STACK_S[0] * .92, 0, 3000);
-    setTimeout(() => {
-      list.splice(f, 1);
-      try { localStorage.setItem(ARCHIVE, JSON.stringify(list)); } catch (_) {}
-      renderDeck();
-      const n = cards.length;
-      pos = list.length ? mod(f, n) : 0;
-      // start every card one step back, then let it move forward into place
-      cards.forEach((el, k) => { const p = slot(mod(k - pos, n) + 1); placeCard(el, p.y, p.s, p.o, 1000 - mod(k - pos, n) * 10); });
-      void deck.offsetWidth;
-      deck.classList.add('shift'); layoutDeck();
-      setTimeout(() => deck.classList.remove('shift'), 480);
-    }, 320);
+    sealCard();
   });
 })();
 </script>
