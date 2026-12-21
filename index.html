@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-10">
+<meta name="build" content="2026-12-22-11">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -167,6 +167,22 @@
   .peel-back{right:auto; will-change:left, width; background:rgba(255,255,255,.7); border:1px solid #fff;
     box-shadow:0 1px 3px rgba(0,0,0,.12)}
 
+  /* ---------- Card picker: the four postcards stacked, swiped to the back one by one ---------- */
+  .deck{
+    width:var(--cardW); height:var(--cardH);
+    margin-left:calc(var(--cardW) / -2); margin-top:calc(var(--cardH) / -2);
+    perspective:1400px; z-index:11; touch-action:none; cursor:grab;
+  }
+  .deck[hidden]{display:none}
+  .deck:active{cursor:grabbing}
+  .dcard{position:absolute; inset:0; transform-style:preserve-3d; will-change:transform}
+  .dface{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .dface img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none; -webkit-user-select:none}
+  .dface.front{transform:rotateY(180deg); border-radius:3px; overflow:hidden; box-shadow:0 6px 18px rgba(0,0,0,.42)}
+  .dface.front img{filter:saturate(.88) contrast(.95) sepia(.08)}
+  /* cards further back are a little darker, so the layers read */
+  .dshade{position:absolute; inset:0; background:#000; opacity:0; transition:opacity .45s ease; pointer-events:none}
+
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
 
@@ -265,6 +281,8 @@
     </div>
   </div>
 
+  <div class="deck centered" id="deck" hidden aria-label="엽서 고르기: 옆으로 넘기고, 두 번 누르거나 Select로 고르세요"></div>
+
   <button id="send" class="send centered" type="button">Send My Regards</button>
 </div>
 <button id="home" class="archive home" type="button" aria-label="처음 화면으로">
@@ -302,6 +320,32 @@
   const holder = $('holder'), card = $('card'), flap = $('flap'), flapwrap = $('flapwrap');
   const parts = [...document.querySelectorAll('.env-part')];
   const DRAFT = 'xmas-card-draft';
+  const deck = $('deck');
+
+  // ---------- The four postcards ----------
+  // front art, the writing side, the title shown in previews, and the line sent with the link
+  const THEMES = {
+    christmas:{ title:'Merry Christmas', file:'',          ko:'크리스마스 엽서가 도착했어요 🎄',      en:'A Christmas postcard has arrived 🎄' },
+    wishes:   { title:'Best Wishes',     file:'-wishes',   ko:'따뜻한 마음을 담은 엽서가 도착했어요 💌', en:'A postcard of best wishes has arrived 💌' },
+    birthday: { title:'Happy Birthday',  file:'-birthday', ko:'생일 축하 엽서가 도착했어요 🎂',      en:'A birthday postcard has arrived 🎂' },
+    newyear:  { title:'Happy New Year',  file:'-newyear',  ko:'새해 인사 엽서가 도착했어요 🎉',      en:"A New Year's postcard has arrived 🎉" },
+  };
+  const ORDER = ['christmas', 'wishes', 'birthday', 'newyear'];
+  for (const [k, t] of Object.entries(THEMES)){
+    t.front  = `front${t.file}.jpg`;
+    t.writer = `assets/writer-card-back${t.file}.png`;
+    t.og     = k === 'christmas' ? 'og-envelope.jpg' : `og${t.file}.jpg`;
+    t.line   = window.IS_KO ? t.ko : t.en;
+  }
+  // fetch every card now, so the stack is ready the moment it opens
+  ORDER.forEach(k => { new Image().src = THEMES[k].front; new Image().src = THEMES[k].writer; });
+  let theme = 'christmas';
+  const writerImg = holder.querySelector('.face.writing img'), frontImg = holder.querySelector('.face.front img');
+  function setTheme(k){
+    theme = k;
+    writerImg.src = THEMES[k].writer;
+    frontImg.src = THEMES[k].front;
+  }
 
   // ---------- Pearls: same positions and size as the shared screen ----------
   const pearlPos = [
@@ -383,7 +427,8 @@
   const setEnv = (y) => parts.forEach(p => p.style.transform = envT(y));
 
   const FLAP_OPEN = 'perspective(1000px) rotateX(180deg)', FLAP_SHUT = 'perspective(1000px) rotateX(0deg)';
-  let state = 'sealed';           // writing | busy | sealed (first screen: sealed)
+  let state = 'sealed';           // sealed (first screen) | choosing (the card stack) | writing | busy
+  let stack = [];                 // the stacked cards while choosing, [0] = the one on top
   function place(){
     const g = geo();
     if (state === 'sealed'){
@@ -395,6 +440,8 @@
       holder.style.transform = `translateY(${g.cardY}px) rotate(${TILT}deg)`;
       send.style.transform = `translateY(${g.btnY}px)`;
     }
+    deck.style.transform = `translateY(${g.cardY}px)`;
+    if (state === 'choosing') stack.forEach((el, i) => el.style.transform = slotT(i));
   }
   buildEnvelope();
   // first screen: the card is already in the closed envelope, illustration side up
@@ -496,7 +543,7 @@
   const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
 
   // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre
-  async function sealCard(){
+  async function sealCard(fromFront = false){
     state = 'busy';
     letter.blur(); letter.readOnly = true; send.disabled = true;
     const g = geo();
@@ -506,7 +553,7 @@
     // only once the envelope has closed and settled
     let settled; const envSettled = new Promise(r => { settled = r; });
     const tape = tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; }, envSettled);
-    const flip = run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
+    const flip = fromFront ? Promise.resolve() : run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
       { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
     const up = run(holder, [
       { transform:`translateY(${g.cardY}px) scale(1)`, easing:'cubic-bezier(.45,.05,.3,1)' },
@@ -537,8 +584,9 @@
     send.disabled = false;
   }
 
-  // Send My Regards: the button slides back down, the envelope opens and a blank card comes out, writing side up.
-  // keep = true (sharing was cancelled): the card comes out with the letter still on it, to be edited.
+  // Send My Regards: the button peels off and sticks at the Send place as "Select", the envelope opens, the card
+  // comes out front up and the four postcards fan out into a stack to choose from.
+  // keep = true (sharing was cancelled): the same card comes out with the letter still on it, writing side up, to be edited.
   async function newLetter(keep = false){
     state = 'busy'; send.disabled = true;
     if (!keep){ letter.value = ''; lastGood = ''; }
@@ -547,7 +595,8 @@
     const g = geo();
 
     // the button peels off and moves down while the envelope opens and the card comes out (not before it)
-    const tape = tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = 'Send'; });
+    const choose = !keep;
+    const tape = tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = choose ? 'Select' : 'Send'; });
     const glide = { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' };
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
@@ -565,16 +614,167 @@
       { transform:`translateY(${g.cardY}px) scale(1)` }
     ], { duration:1700 });
     setTimeout(() => { holder.style.zIndex = 10; }, 1700*.45);
-    const turn = run(card, [{ transform:'rotateY(180deg)' }, { transform:'rotateY(360deg)' }],
+    const turn = choose ? null : run(card, [{ transform:'rotateY(180deg)' }, { transform:'rotateY(360deg)' }],
       { duration:900, delay:800, easing:'cubic-bezier(.45,.05,.25,1)' });
     await Promise.all([out, turn, tape]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
     send.style.filter = send.style.transformOrigin = '';
+    if (choose){ await openDeck(); return; }
     card.style.transform = ''; card.classList.remove('turning');
     state = 'writing'; place();
     send.textContent = 'Send';
     letter.readOnly = false; send.disabled = false;
+  }
+
+  // ---------- Choosing a card ----------
+  // The card out of the envelope becomes the top of a stack of all four. Swipe the top card away and it goes to the
+  // back; double-tap it or press Select to take it: Select peels off and sticks back as Send while the card turns
+  // over to its writing side.
+  const SHADE = [0, .16, .28, .38];
+  const gapY = () => holder.offsetHeight * .075;                // how far each card behind peeks out above
+  const slotT = (i, pre = '') => `${pre} translateY(${-i * gapY()}px) scale(${1 - i * .045}) rotateY(180deg)`;
+  function restack(){
+    stack.forEach((el, i) => { el.style.zIndex = 10 - i; el.querySelector('.dshade').style.opacity = SHADE[i]; });
+  }
+  async function openDeck(){
+    const i0 = ORDER.indexOf(theme);
+    stack = ORDER.map((_, i) => ORDER[(i0 + i) % ORDER.length]).map(k => {
+      const el = document.createElement('div');
+      el.className = 'dcard'; el.dataset.theme = k;
+      el.innerHTML = `<div class="dface back"><img src="${THEMES[k].writer}" alt="" draggable="false"></div>
+        <div class="dface front"><img src="${THEMES[k].front}" alt="${THEMES[k].title}" draggable="false"><i class="dshade"></i></div>`;
+      el.style.transform = slotT(0);
+      return el;
+    });
+    deck.replaceChildren(...stack);
+    stack.forEach((el, i) => el.style.zIndex = 10 - i);
+    state = 'choosing'; place();
+    deck.hidden = false;
+    stack.forEach((el, i) => el.style.transform = slotT(0));
+    holder.style.visibility = 'hidden';                         // the top card stands in for it, in the same spot
+    deckBusy = true;
+    requestAnimationFrame(restack);
+    // the cards behind rise one after another into the stack
+    await Promise.all(stack.slice(1).map((el, j) =>
+      run(el, [{ transform:slotT(0) }, { transform:slotT(j + 1) }],
+        { duration:620, delay:j * 120, easing:'cubic-bezier(.25,.8,.25,1)' })));
+    stack.forEach(settle);
+    deckBusy = false;
+    send.disabled = false;
+  }
+
+  // a card behind slides in under the top one and fades. The fade is on its picture face, not the card itself:
+  // opacity on a 3D-turned card would flatten it and show its back side mirrored
+  const foldAway = (el, ms) => Promise.all([
+    run(el, [{ transform:el.style.transform }, { transform:slotT(0) }], { duration:ms, easing:'cubic-bezier(.4,0,.2,1)' }),
+    run(el.querySelector('.dface.front'), [{ opacity:1 }, { opacity:0 }], { duration:ms, easing:'ease-in' }),
+  ]);
+
+  // the top card goes back into the stack's place in the real card (writing side) and the stack is put away
+  function closeDeck(){
+    deck.hidden = true; deck.replaceChildren(); stack = [];
+    holder.style.visibility = '';
+  }
+
+  let deckBusy = false;
+  // swipe the top card away (dx, dy: the throw direction); it lands at the back of the stack
+  async function sendToBack(dx, dy){
+    if (deckBusy || stack.length < 2) return;
+    deckBusy = true;
+    const top = stack[0], W = holder.offsetWidth;
+    const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+    const side = ux >= 0 ? 1 : -1;
+    const ox = ux * W * 1.08, oy = uy * W * .55;
+    const now = top.style.transform;
+    await run(top, [{ transform:now }, { transform:slotT(0, `translate(${ox}px, ${oy}px) rotate(${side * 12}deg)`) }],
+      { duration:300, easing:'cubic-bezier(.25,.6,.35,1)' });
+    settle(top);
+    stack.push(stack.shift());                                   // it is now the last one
+    top.style.zIndex = 0;
+    restack();
+    const last = stack.length - 1;
+    await Promise.all([
+      run(top, [
+        { transform:top.style.transform },
+        { transform:slotT(last, `translate(${ox * .45}px, ${-gapY() * 2}px) rotate(${side * 5}deg)`), offset:.45 },
+        { transform:slotT(last) }
+      ], { duration:620, easing:'cubic-bezier(.4,0,.2,1)' }),
+      ...stack.slice(0, last).map((el, i) =>
+        run(el, [{ transform:el.style.transform }, { transform:slotT(i) }],
+          { duration:480, delay:40 * i, easing:'cubic-bezier(.3,.8,.3,1)' })),
+    ]);
+    stack.forEach(settle);
+    deckBusy = false;
+  }
+
+  // dragging the top card (pointer events cover touch and mouse)
+  let drag = null, lastTap = 0, lastTapAt = [0, 0];
+  deck.addEventListener('pointerdown', e => {
+    if (state !== 'choosing' || deckBusy || drag) return;
+    drag = { id:e.pointerId, x:e.clientX, y:e.clientY, t:performance.now(), dx:0, dy:0, trail:[[performance.now(), e.clientX, e.clientY]] };
+    try { deck.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  deck.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
+    const now = performance.now();
+    drag.trail.push([now, e.clientX, e.clientY]);
+    while (drag.trail.length > 2 && now - drag.trail[0][0] > 100) drag.trail.shift();
+    const W = holder.offsetWidth, p = Math.min(1, Math.hypot(drag.dx, drag.dy) / (W * .45));
+    stack[0].style.transform = slotT(0, `translate(${drag.dx}px, ${drag.dy * .55}px) rotate(${drag.dx * .05}deg)`);
+    stack.slice(1).forEach((el, i) => el.style.transform = slotT(i + 1 - p * .5));   // the ones behind lean forward
+  });
+  function endDrag(e, cancelled){
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    const dist = Math.hypot(d.dx, d.dy), W = holder.offsetWidth;
+    const [t0, x0, y0] = d.trail[0], dt = Math.max(1, performance.now() - t0);
+    const vx = (e.clientX - x0) / dt, vy = (e.clientY - y0) / dt, v = Math.hypot(vx, vy);
+    if (!cancelled && dist < 10 && performance.now() - d.t < 350){        // a tap: two quick taps take the card
+      const near = Math.hypot(e.clientX - lastTapAt[0], e.clientY - lastTapAt[1]) < 40;
+      if (performance.now() - lastTap < 330 && near){ lastTap = 0; chooseCard(); }
+      else { lastTap = performance.now(); lastTapAt = [e.clientX, e.clientY]; }
+      return;
+    }
+    if (!cancelled && (dist > W * .28 || (v > .55 && dist > 24))){
+      sendToBack(v > .55 ? vx : d.dx, v > .55 ? vy : d.dy);
+      return;
+    }
+    // not far enough: everything springs back
+    stack.forEach((el, i) => {
+      run(el, [{ transform:el.style.transform }, { transform:slotT(i) }],
+        { duration:420, easing:'cubic-bezier(.3,1.35,.5,1)' }).then(() => settle(el));
+    });
+  }
+  deck.addEventListener('pointerup', e => endDrag(e, false));
+  deck.addEventListener('pointercancel', e => endDrag(e, true));
+  // keyboard: arrows flip through, Enter takes the card
+  addEventListener('keydown', e => {
+    if (state !== 'choosing') return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight'){ e.preventDefault(); sendToBack(e.key === 'ArrowLeft' ? -1 : 1, 0); }
+  });
+
+  // take the top card: Select peels off and sticks back in the same place as Send, the card turns to its writing side
+  async function chooseCard(){
+    if (state !== 'choosing' || deckBusy) return;
+    deckBusy = true; state = 'busy'; send.disabled = true;
+    const g = geo(), top = stack[0];
+    setTheme(top.dataset.theme);
+    const tape = tapeMove(g.btnY, g.btnY, () => { send.textContent = 'Send'; });
+    const rest = stack.slice(1).map(el => foldAway(el, 520));
+    const turn = run(top, [{ transform:top.style.transform }, { transform:'translateY(0px) scale(1) rotateY(360deg)' }],
+      { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' });
+    await Promise.all([turn, ...rest]);
+    // the real card takes over, writing side up, exactly where the top card is
+    card.style.transform = ''; card.classList.remove('turning');
+    closeDeck();
+    letter.readOnly = false;
+    await tape;
+    [send].forEach(settle);
+    state = 'writing'; place();
+    send.textContent = 'Send';
+    send.disabled = false; deckBusy = false;
   }
 
   // ---------- Writing ----------
@@ -636,6 +836,7 @@
     const url = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'card.html' : 'card', location.href);
     url.search = ''; url.hash = '';
     url.searchParams.set('m', encode(text));
+    if (theme !== 'christmas') url.searchParams.set('t', theme);   // which postcard (none: the Christmas card)
     return url.toString();
   }
 
@@ -652,6 +853,7 @@
   send.addEventListener('click', async () => {
     if (state === 'busy') return;
     if (state === 'sealed'){ newLetter(); return; }
+    if (state === 'choosing'){ chooseCard(); return; }
 
     const text = letter.value.trim();
     if (!text){
@@ -694,14 +896,14 @@
 
   // native share sheet where the browser has one (Safari, Chrome on phones), otherwise our own Sharing link sheet
   async function shareCard(text, url, p){
-    const data = { title: 'Merry Christmas', text: SHARE_TEXT, url };
+    const data = { title: THEMES[theme].title, text: shareText(), url };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
       try { await navigator.share(data); finishShare(p); return; }
       catch (e) { if (e.name === 'AbortError'){ cancelShare(p); return; } }   // closed the phone's sheet
     }
-    openSheet(url, () => finishShare(p), SHARE_TEXT, () => cancelShare(p));
+    openSheet(url, () => finishShare(p), shareText(), () => cancelShare(p));
   }
-  const SHARE_TEXT = '크리스마스 엽서가 도착했어요 🎄';
+  const shareText = () => THEMES[theme].line;
 
   // ---------- KakaoTalk share ----------
   // JavaScript key of the Kakao Developers app; https://send-my-regards.vercel.app must be registered as its Web domain.
@@ -720,14 +922,15 @@
       document.head.appendChild(sc);
     });
   }
-  async function shareKakao(url, text = SHARE_TEXT){
+  async function shareKakao(url, text = shareText()){
     if (await loadKakao()){
       const link = { mobileWebUrl:url, webUrl:url };
+      const isCard = sheetIsCard;
       Kakao.Share.sendDefault({
         objectType:'feed',
-        content:{ title:'Merry Christmas', description:text,
-                  imageUrl:new URL('og-envelope.jpg', location.href).href, imageWidth:1600, imageHeight:800, link },
-        buttons:[{ title: text === SHARE_TEXT ? '엽서 열어보기' : '엽서 쓰러 가기', link }],
+        content:{ title: isCard ? THEMES[theme].title : 'Send My Regards', description:text,
+                  imageUrl:new URL(isCard ? THEMES[theme].og : 'og-envelope.jpg', location.href).href, imageWidth:1600, imageHeight:800, link },
+        buttons:[{ title: isCard ? '엽서 열어보기' : '엽서 쓰러 가기', link }],
       });
       return true;
     }
@@ -737,9 +940,9 @@
 
   const sheet = $('sheet'), sheetBg = $('sheetBg');
   $('toNative').hidden = !navigator.share;
-  let sheetUrl = '', sheetDone = null, sheetText = SHARE_TEXT, sheetCancelled = null;
-  function openSheet(url, done, text = SHARE_TEXT, cancelled = null){
-    sheetUrl = url; sheetDone = done; sheetText = text; sheetCancelled = cancelled;
+  let sheetUrl = '', sheetDone = null, sheetText = '', sheetCancelled = null, sheetIsCard = true;
+  function openSheet(url, done, text, cancelled = null, isCard = true){
+    sheetUrl = url; sheetDone = done; sheetText = text; sheetCancelled = cancelled; sheetIsCard = isCard;
     loadKakao();
     $('sheetUrl').textContent = url.replace(/^https?:\/\//, '');
     sheet.classList.add('open'); sheetBg.classList.add('open');
@@ -763,7 +966,7 @@
     const to = b.dataset.to, u = encodeURIComponent(sheetUrl), msg = encodeURIComponent(sheetText + '\n' + sheetUrl);
     if (to === 'open'){ window.open(sheetUrl, '_blank'); return; }      // just a look, not sent
     if (to === 'native'){                                                 // the phone's own share sheet
-      try { await navigator.share({ title:'Merry Christmas', text:sheetText, url:sheetUrl }); }
+      try { await navigator.share({ title: sheetIsCard ? THEMES[theme].title : 'Send My Regards', text:sheetText, url:sheetUrl }); }
       catch (e) { if (e.name === 'AbortError') return; }
     } else if (to === 'kakao'){
       if (!(await shareKakao(sheetUrl, sheetText))) return;
@@ -772,7 +975,7 @@
     } else {
       const href = {
         sms: `sms:?&body=${msg}`,
-        mail: `mailto:?subject=${encodeURIComponent('Merry Christmas')}&body=${msg}`,
+        mail: `mailto:?subject=${encodeURIComponent(sheetIsCard ? THEMES[theme].title : 'Send My Regards')}&body=${msg}`,
         line: `https://social-plugins.line.me/lineit/share?url=${u}`,
         x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(sheetText)}&url=${u}`,
         facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
@@ -798,11 +1001,21 @@
       try { await navigator.share(data); return; }
       catch (e) { if (e.name === 'AbortError') return; }
     }
-    openSheet(url, null, PAGE_TEXT);
+    openSheet(url, null, PAGE_TEXT, null, false);
   });
 
   // Home: the card goes into the envelope, which settles in the middle with Send My Regards on it
-  $('home').addEventListener('click', () => {
+  $('home').addEventListener('click', async () => {
+    if (state === 'choosing' && !deckBusy){
+      // the stack folds into the top card, which goes into the envelope front up
+      deckBusy = true; state = 'busy'; send.disabled = true;
+      const top = stack[0];
+      setTheme(top.dataset.theme);
+      await Promise.all(stack.slice(1).map(el => foldAway(el, 420)));
+      closeDeck(); deckBusy = false;
+      sealCard(true);
+      return;
+    }
     if (state !== 'writing') return;          // already sealed (or moving)
     closeSheet();
     sealCard();

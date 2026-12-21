@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-22-4">
+<meta name="build" content="2026-12-22-11">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -236,12 +236,12 @@
     <div class="card-shadow" id="cardShadow"></div>
     <div class="card" id="card">
       <div class="face front">
-        <img src="front.jpg" alt="Merry Christmas 카드 앞면" draggable="false">
+        <img id="frontImg" alt="Merry Christmas 카드 앞면" draggable="false">
         <div class="age"></div><div class="edge"></div>
         <img class="keep" id="keepFront" alt="Merry Christmas 엽서 앞면">
       </div>
       <div class="face back">
-        <img src="back.jpg" alt="카드 뒷면" draggable="false">
+        <img id="backImg" alt="카드 뒷면" draggable="false">
         <div class="message" id="message"></div>
         <div class="age"></div><div class="edge"></div>
         <img class="keep" id="keepBack" alt="Merry Christmas 엽서 뒷면">
@@ -257,6 +257,28 @@
   <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
 </button>
 
+<script>
+  // which postcard: ?t=wishes | birthday | newyear (no t: the Christmas card)
+  window.THEME = (() => {
+    const T = {
+      christmas:{ title:'Merry Christmas', file:'' },
+      wishes:   { title:'Best Wishes',     file:'-wishes' },
+      birthday: { title:'Happy Birthday',  file:'-birthday' },
+      newyear:  { title:'Happy New Year',  file:'-newyear' },
+    };
+    const key = new URLSearchParams(location.search).get('t');
+    const t = T[key] || T.christmas;
+    const f = t.file;
+    Object.assign(t, { front:`front${f}.jpg`, back:`back${f}.jpg`, front2:`front${f}@2x.jpg`, back2:`back${f}@2x.jpg` });
+    document.getElementById('frontImg').src = t.front;
+    document.getElementById('backImg').src = t.back;
+    document.getElementById('frontImg').alt = t.title + ' 카드 앞면';
+    document.getElementById('keepFront').alt = t.title + ' 엽서 앞면';
+    document.getElementById('keepBack').alt = t.title + ' 엽서 뒷면';
+    document.title = t.title;
+    return t;
+  })();
+</script>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -629,7 +651,7 @@
 
   // ---------- Sharp card: 2× images (from card.ai, 3600px) swap in once the card is out ----------
   const faceImgs = { front: document.querySelector('.face.front img'), back: document.querySelector('.face.back img') };
-  const HIRES = { front:'front@2x.jpg', back:'back@2x.jpg' };
+  const HIRES = { front:THEME.front2, back:THEME.back2 };
   const hiResReady = {};
   function loadHiRes(){
     Object.entries(HIRES).forEach(([k, src]) => {
