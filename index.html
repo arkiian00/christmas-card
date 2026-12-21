@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-8">
+<meta name="build" content="2026-12-22-9">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -498,6 +498,8 @@
     const g = geo();
     card.classList.add('turning');
 
+    // the button peels off and moves up while the card turns over and goes into the envelope (not after it)
+    const tape = tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; });
     const flip = run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
       { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
     const up = run(holder, [
@@ -518,7 +520,7 @@
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
       run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
-      tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; }),
+      tape,
     ]);
 
     [card, holder, flap, send, ...parts].forEach(settle);
