@@ -115,10 +115,11 @@
   .send.moving, .send.moving:disabled{opacity:1}       /* fully visible while it is being peeled and stuck */
   /* while peeling, the button itself is invisible: its front and its rolled-up backing are drawn by two layers */
   .send.peeling{background:transparent; border-color:transparent; color:transparent; text-shadow:none}
-  .peel-front, .peel-fold, .peel-flapwrap, .peel-flap{position:absolute; inset:-1px; pointer-events:none}
-  .peel-front{display:flex; align-items:center; justify-content:center; box-sizing:border-box}
-  .peel-flapwrap{inset:0; overflow:visible}
-  .peel-flap{inset:-1px; border:1px solid rgba(255,255,255,.9); box-sizing:border-box}
+  .peel-front, .peel-back{position:absolute; inset:-1px; pointer-events:none; box-sizing:border-box}
+  .peel-front{display:flex; align-items:center; justify-content:center}
+  /* the sticker's backing: the same white 70% as the button, so where it overlaps the sticker it looks denser */
+  .peel-back{right:auto; background:rgba(255,255,255,.7); border:1px solid #fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.12)}
 
   .shake{animation:shake .35s ease}
   @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
@@ -361,16 +362,16 @@
 
   // ---------- Motion ----------
   const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
-  // ---------- Sticker peel for the button ----------
-  // A vertical fold line runs across the button. Right of it the sticker has come off and is folded back over
-  // the fold (mirrored, showing its backing); left of it the sticker is still stuck. Shadows follow the fold.
-  // 1. peel: the fold travels from the right edge to 60% — the loose part folds over, its shadow grows
-  // 2. carry: the half-peeled sticker is lifted (bigger, softer shadow) and carried straight to the new place
-  // 3. stick: it is laid down left end first; the fold travels back to the right edge and the flap lies flat
+  // ---------- Sticker motion for the button (after the reference recording) ----------
+  // stick(u): u = 0 nothing there .. 1 fully stuck.
+  //   0 → .35  the backing (white 70%) appears at the right end and grows to the left — the sticker itself still hidden
+  //   .35 → 1  the backing travels to the left; behind it the sticker is revealed (mask reveal). Where the curl of
+  //            the backing lies over the revealed sticker the two layers add up and look denser.
+  // Leaving is the same played backwards (the sticker is wiped away to the right and vanishes),
+  // then it appears at the new place.
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeIO = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
   const easeO = t => 1 - Math.pow(1 - t, 3);
-  const easeI = t => t * t;
   const labelOf = () => [...send.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('').trim();
   function looks(){
     const c = getComputedStyle(send);
@@ -381,63 +382,62 @@
     return new Promise(done => {
       send.style.transition = 'none';
       send.classList.remove('peeling');
-      let look = looks();
-      send.classList.add('moving', 'peeling');
       const mk = c => { const el = document.createElement('span'); el.className = c; return el; };
-      const front = mk('peel-front'), fold = mk('peel-fold'), flapWrap = mk('peel-flapwrap'), flap = mk('peel-flap');
-      flapWrap.appendChild(flap);
+      const front = mk('peel-front'), back = mk('peel-back');
+      let radius = '0px';
       const dress = l => {
         Object.assign(front.style, { background:l.background, border:l.border, borderRadius:l.radius, color:l.color, textShadow:l.textShadow, font:l.font });
         front.textContent = l.label;
-        fold.style.borderRadius = flap.style.borderRadius = l.radius;
+        radius = l.radius;
       };
-      dress(look);
-      send.append(front, fold, flapWrap);
+      dress(looks());
+      send.classList.add('moving', 'peeling');
+      send.append(front, back);
 
-      const W = send.offsetWidth + 2;                    // the layers sit at inset:-1px, so they are 2px wider
-      const PEEL = .6;                                   // the fold stops at 60% from the left while carried
-      // f: fold position from the left; lift: 0 stuck .. 1 carried
-      function draw(f, y, lift){
-        const off = W - f;                               // width that has come off
-        front.style.clipPath = `inset(0 ${off}px 0 0)`;
-        // shadow the folded flap throws on the stuck part, just left of the fold
-        fold.style.clipPath = `inset(0 ${off}px 0 0)`;
-        fold.style.background = `linear-gradient(90deg, rgba(0,0,0,0) ${f - 34}px, rgba(0,0,0,${.05 + .12 * Math.min(1, off / (W*.25))}) ${f - 1}px, rgba(0,0,0,0) ${f}px)`;
-        // the flap: the part right of the fold, mirrored onto the left of it, seen from the back.
-        // It stands up a little from the fold (rotateY < 180), more while being carried.
-        flap.style.clipPath = off > .5 ? `inset(0 0 0 ${f}px)` : 'inset(0 0 0 100%)';
-        flap.style.transformOrigin = `${f}px 50%`;
-        flap.style.transform = `perspective(900px) rotateY(${180 - 14 - lift*10}deg)`;
-        flap.style.background = `linear-gradient(90deg, #d6d5d0 ${f}px, #ffffff ${f + Math.min(7, off*.3)}px, #f5f4f1 ${f + off*.35}px, #e4e3df ${f + off*.85}px, #dcdbd6 ${W}px)`;   // rounded crease, then the backing
-        flapWrap.style.filter = `drop-shadow(${-2 - lift*3}px ${1 + lift*3}px ${3 + lift*4}px rgba(0,0,0,${.18 + lift*.08}))`;
-        // the whole sticker: a light contact shadow, lifted and larger while carried
-        send.style.filter = lift > .01 ? `drop-shadow(0 ${lift*10}px ${lift*14}px rgba(0,0,0,${lift*.22}))` : '';
-        send.style.transform = `translateY(${y}px) scale(${1 + lift*.035})`;
+      const W = send.offsetWidth + 2, H = send.offsetHeight + 2;   // the layers sit at inset:-1px
+      const G = W * .42;                                           // full width of the backing
+      function stick(u, y){
+        let left, right, f;                                       // backing [left, right]; sticker shown right of f
+        if (u < .35){
+          const g = G * easeO(u / .35);
+          right = W; left = W - g; f = W;
+        } else {
+          const v = easeIO((u - .35) / .65);
+          f = W * (1 - v);
+          const curl = 14 * Math.min(1, v * 5, (1 - v) * 5);     // the backing's curl lying over the sticker
+          left = Math.max(0, f - G); right = f + curl;
+          if (v >= 1) right = left;
+        }
+        front.style.clipPath = f < W - .5 ? `inset(0 0 0 ${Math.max(0, f)}px)` : 'inset(0 0 0 100%)';
+        const w = Math.max(0, right - left);
+        back.style.display = w > .5 ? '' : 'none';
+        back.style.left = left + 'px';
+        back.style.width = w + 'px';
+        // the curled end is rounder than the sticker's own corners
+        const curlR = Math.min(H * .5, w / 2), r = Math.min(parseFloat(radius) || 0, w / 2);
+        back.style.borderRadius = `${r}px ${curlR}px ${curlR}px ${r}px`;
+        send.style.transform = `translateY(${y}px)`;
       }
-      const T1 = 520, T2 = 620, T3 = 560, start = performance.now();
+      const T_OUT = 520, T_GAP = 160, T_IN = 760, start = performance.now();
       let swapped = false;
       (function tick(now){
         const e = now - start;
-        if (e >= T1 && !swapped){                        // while carried: new label / style for where it lands
+        if (e >= T_OUT && !swapped){                       // while it is gone: new label / style for where it lands
           swapped = true;
           after && after();
           send.classList.remove('peeling');
-          if (!front.isConnected) send.append(front, fold, flapWrap);   // a label change may have wiped the children
-          look = looks(); send.classList.add('peeling'); dress(look);
+          if (!front.isConnected) send.append(front, back);   // a label change may have wiped the children
+          dress(looks()); send.classList.add('peeling');
         }
-        if (e < T1){                                     // 1. peel from the right
-          const t = easeIO(e / T1);
-          draw(lerp(W, W*PEEL, t), fromY, easeI(Math.max(0, (t - .55) / .45)) * .6);
-        } else if (e < T1 + T2){                         // 2. carry
-          const t = easeIO((e - T1) / T2);
-          draw(W*PEEL, lerp(fromY, toY, t), .6 + Math.sin(Math.PI * t) * .4);
-        } else if (e < T1 + T2 + T3){                    // 3. stick: left end down, the flap unfolds to the right
-          const t = easeO((e - T1 - T2) / T3);
-          draw(lerp(W*PEEL, W, t), toY, .6 * (1 - Math.min(1, t * 2.2)));
+        if (e < T_OUT){                                    // peel away: the sticker played backwards, at the old place
+          stick(1 - e / T_OUT, fromY);
+        } else if (e < T_OUT + T_GAP){                     // gone
+          stick(0, toY);
+        } else if (e < T_OUT + T_GAP + T_IN){              // appear and stick at the new place
+          stick((e - T_OUT - T_GAP) / T_IN, toY);
         } else {
-          front.remove(); fold.remove(); flapWrap.remove();
+          front.remove(); back.remove();
           send.classList.remove('peeling', 'moving');
-          send.style.filter = '';
           send.style.transform = `translateY(${toY}px)`;
           requestAnimationFrame(() => { send.style.transition = ''; });
           done();
