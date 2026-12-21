@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-13">
+<meta name="build" content="2026-12-22-14">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -225,6 +225,11 @@
   .targets i.kakao{background:#FEE500}
   .sheet .cancel{display:block; width:100%; margin-top:20px; padding:14px; border:0; border-radius:14px; background:rgba(255,255,255,.08); color:inherit; font:15px/1 inherit; cursor:pointer}
 
+  .copyright{
+    position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 6px); z-index:25;
+    text-align:center; pointer-events:none; user-select:none; -webkit-user-select:none;
+    font:8pt/1.2 var(--serif); color:#8a8a8a; letter-spacing:.03em;
+  }
   .toast{
     position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
     transform:translate(-50%, 12px); opacity:0; pointer-events:none; z-index:30;
@@ -310,6 +315,7 @@
   <button type="button" class="cancel" id="sheetCancel">취소</button>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div class="copyright">Copyright © arkiian</div>
 
 <script>
 (() => {
@@ -469,7 +475,8 @@
     return { background:c.backgroundColor, border:`${c.borderTopWidth} solid ${c.borderTopColor}`, radius:c.borderTopLeftRadius,
              color:c.color, textShadow:c.textShadow, font:c.font, label:labelOf() };
   }
-  // landWhen (optional promise): the sticker stays gone until it resolves, then sticks at the new place
+  // landWhen (optional promise): the sticker stays gone until it resolves, then sticks at the new place.
+  // It may resolve with { toY, after } to land somewhere else / as something else than planned.
   function tapeMove(fromY, toY, after, landWhen){
     return new Promise(done => {
       send.style.transition = 'none';
@@ -507,8 +514,8 @@
         send.style.transform = `translateY(${y}px)`;
       }
       const T_OUT = 640, T_GAP = 120, T_IN = 900, start = performance.now();
-      let ready = !landWhen, inStart = 0;
-      if (landWhen) landWhen.then(() => { ready = true; }, () => { ready = true; });
+      let ready = !landWhen, inStart = 0, land = null;
+      if (landWhen) landWhen.then(v => { land = v || null; ready = true; }, () => { ready = true; });
       let swapped = false;
       (function tick(now){
         const e = now - start;
@@ -524,7 +531,18 @@
         } else if (!inStart && (e < T_OUT + T_GAP || !ready)){   // gone (until it may land)
           stick(0, toY);
         } else if (!inStart || now - inStart < T_IN){      // appear and stick at the new place
-          if (!inStart) inStart = now;
+          if (!inStart){
+            inStart = now;
+            if (land){
+              if (land.toY != null) toY = land.toY;
+              if (land.after){
+                land.after();
+                send.classList.remove('peeling');
+                if (!front.isConnected) send.append(front, back);
+                dress(looks()); send.classList.add('peeling');
+              }
+            }
+          }
           stick((now - inStart) / T_IN, toY);
         } else {
           front.remove(); back.remove();
@@ -540,8 +558,17 @@
   }
   const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
 
-  // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre
-  async function sealCard(fromFront = false){
+  // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre.
+  // forShare: the button peels off but is not stuck back on yet: it stays off while the letter is being shared
+  // (held), and sticks on the envelope as Send My Regards only once sharing is over and the page is back in view.
+  let held = null;                // { release, tape } while the button waits off screen
+  function landHeld(where){
+    const h = held; held = null;
+    if (!h) return Promise.resolve();
+    h.release(where);
+    return h.tape;
+  }
+  async function sealCard(fromFront = false, forShare = false){
     state = 'busy';
     letter.blur(); letter.readOnly = true; send.disabled = true;
     const g = geo();
@@ -550,7 +577,9 @@
     // the button peels off as the card turns over and goes in; it sticks on the middle of the envelope
     // only once the envelope has closed and settled
     let settled; const envSettled = new Promise(r => { settled = r; });
-    const tape = tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; }, envSettled);
+    let release; const shared = forShare ? new Promise(r => { release = r; }) : null;
+    const tape = tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; },
+      forShare ? Promise.all([envSettled, shared]).then(([, where]) => where) : envSettled);
     const flip = fromFront ? Promise.resolve() : run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
       { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
     const up = run(holder, [
@@ -573,6 +602,13 @@
       run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
     ]);
     settled();
+    if (forShare){
+      [card, holder, flap, ...parts].forEach(settle);
+      state = 'sealed'; place();
+      held = { release, tape };
+      tape.then(() => { if (state === 'sealed') send.disabled = false; });
+      return;
+    }
     await tape;
 
     [card, holder, flap, send, ...parts].forEach(settle);
@@ -594,7 +630,8 @@
 
     // the button peels off and moves down while the envelope opens and the card comes out (not before it)
     const choose = !keep;
-    const tape = tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = choose ? 'Select' : 'Send'; });
+    const becomes = () => { send.classList.remove('on-env'); send.textContent = choose ? 'Select' : 'Send'; };
+    const tape = held ? landHeld({ toY:g.btnY, after:becomes }) : tapeMove(g.sealBtnY, g.btnY, becomes);
     const glide = { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' };
     await Promise.all([
       ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
@@ -912,7 +949,7 @@
     // While sharing is open, the back button means "not yet": a history step is added for it.
     const p = pending = { cancelled:false };
     history.pushState({ sharing:1 }, '');
-    await sealCard();
+    await sealCard(false, true);
     if (p.cancelled){ newLetter(true); return; }            // went back while it was being sealed
     shareCard(text, cardLink(text), p);
   });
@@ -927,6 +964,18 @@
   function finishShare(p){
     if (p !== pending) return;
     pending = null; dropHistory();
+    whenBack(() => { if (held) landHeld(); });              // now Send My Regards sticks on the envelope
+  }
+  // run fn once the page is in view again (sharing may have opened another app)
+  function whenBack(fn){
+    setTimeout(() => {
+      if (document.visibilityState === 'visible'){ setTimeout(fn, 250); return; }
+      document.addEventListener('visibilitychange', function h(){
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', h);
+        setTimeout(fn, 400);
+      });
+    }, 600);
   }
   function cancelShare(p){
     if (!p || p !== pending) return;
