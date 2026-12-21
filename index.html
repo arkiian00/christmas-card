@@ -2,7 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-22-3">
+<script>
+  // a card link from before the move (…/index.html?m=…, now this page) still opens the card
+  if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
+</script>
+<meta name="build" content="2026-12-22-4">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -29,15 +33,23 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Merry Christmas</title>
-<!-- link preview in messengers: the shared link shows the card, then opens on the envelope screen -->
+<title>Write a Christmas Card</title>
 <meta property="og:type" content="website">
 <meta property="og:title" content="Merry Christmas">
-<meta property="og:description" content="크리스마스 엽서가 도착했어요 🎄 봉투를 눌러 열어보세요">
+<meta property="og:description" content="크리스마스 엽서를 써서 보내보세요 🎄">
 <meta property="og:image" content="https://send-my-regards.vercel.app/og-envelope.jpg">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="800">
 <meta name="twitter:card" content="summary_large_image">
+<script>
+  // KakaoTalk / LINE in-app browsers block the phone's share sheet, so reopen this page in the default browser
+  (() => {
+    const ua = navigator.userAgent, here = location.href;
+    if (/KAKAOTALK/i.test(ua)) location.replace('kakaotalk://web/openExternal?url=' + encodeURIComponent(here));
+    else if (/ Line\//.test(ua) && !/openExternalBrowser=1/.test(here))
+      location.replace(here + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+  })();
+</script>
 <style>
   /* Korean letters use ZEN SERIF (OA Entertainment, free font); Latin stays Times-style */
   @font-face{
@@ -45,156 +57,167 @@
     src:url("assets/fonts/ZEN-SERIF-Regular.otf") format("opentype");
     unicode-range:U+1100-11FF, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF;
   }
+  /* Card and button follow Figma frame 42:14 (692 × 1498). 1u = one Figma pixel, scaled to the phone width. */
   :root{
-    --cardW: min(84vw, 540px);
-    --cardH: calc(var(--cardW) / 1.4097);
+    color-scheme: dark;
+    --u: calc(min(100vw, 460px) / 692);
+    --cardW: calc(611 * var(--u));
+    --cardH: calc(434 * var(--u));
     --envW: calc(var(--cardW) * 1.12);
-    /* envelope height follows the card's ratio so a sealed card has exactly 2mm clearance on every side */
-    --envH: calc((var(--envW) - 4mm) / 1.4097 + 4mm);
-    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    --envH: calc((var(--envW) - 4mm) / 1.4097 + 4mm);   /* same envelope as the shared screen */
+    --serif: "Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif;
+    --placeholder: #adadad;
+    --ink: #4d4446;
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-  html,body{height:100%;overflow:hidden}
-  body{
-    background:#000;
-    touch-action:none;
-    -webkit-user-select:none; user-select:none;
-    -webkit-touch-callout:none;
-  }
-  /* black textured backdrop */
-  .backdrop{position:fixed; inset:0; pointer-events:none;
-    background: radial-gradient(130% 90% at 50% 40%, #1e1d1b 0%, #0e0e0d 50%, #000 100%);
-  }
-  .backdrop::after{content:""; position:absolute; inset:0; background-image:var(--noise); opacity:.25; mix-blend-mode:overlay}
-  /* film grain + vignette */
-  .grain{position:fixed; inset:-50%; pointer-events:none; z-index:50;
-    background-image:var(--noise); background-size:160px; opacity:.05;
-    animation:grain 1.2s steps(4) infinite; will-change:transform;
-  }
-  @keyframes grain{
-    0%{transform:translate(0,0)} 20%{transform:translate(-3%,2%)} 40%{transform:translate(2%,-3%)}
-    60%{transform:translate(-2%,-1%)} 80%{transform:translate(3%,3%)} 100%{transform:translate(0,0)}
-  }
-  .vignette{position:fixed; inset:0; pointer-events:none; z-index:49;
-    background:radial-gradient(120% 85% at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%);
-  }
+  html,body{height:100%}
+  body{background:#000 url("assets/writer-bg.svg") center/cover no-repeat; overflow:hidden}
 
   .stage{position:fixed; inset:0}
+  .centered{position:absolute; left:50%; top:50%}
 
-  /* ---------- Envelope (shapes are drawn in JS so they stay crisp at any size) ---------- */
-  .envelope{
-    position:absolute; left:50%; top:50%;
-    width:var(--envW); height:var(--envH);
-    margin-left:calc(var(--envW) / -2); margin-top:calc(var(--envH) / -2);
-  }
-  .env-part{position:absolute; inset:0; will-change:transform; backface-visibility:hidden; -webkit-backface-visibility:hidden}
-  .env-part svg{position:absolute; left:0; top:0; overflow:visible; display:block}
-  .env-back{}
-  .env-pocket{z-index:4; pointer-events:none}
-  .env-flapwrap{z-index:5; pointer-events:none}
-  .env-flap{
-    position:absolute; left:0; top:0; width:100%;
-    transform-origin:50% 0;
-    transform-style:preserve-3d;
-    will-change:transform;
-    transform: perspective(1000px) rotateX(0deg);
-  }
-  .flap-face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
-  .flap-in{transform:rotateX(180deg)}
-
-  /* ---------- Card ---------- */
-  .card-holder{
-    position:absolute; left:50%; top:50%;
-    width:var(--cardW); height:var(--cardH);
-    margin-left:calc(var(--cardW) / -2); margin-top:calc(var(--cardH) / -2);
-    perspective:1400px;
-    z-index:3;
-    will-change:transform;
-  }
-  .card-shadow{
-    position:absolute; inset:5% 3%;
-    background:rgba(2,10,4,.6); filter:blur(18px); border-radius:6px;
-    opacity:0; transition:opacity .6s;
-  }
-  .card{position:absolute; inset:0; transform-style:preserve-3d; will-change:transform}
-  .face{
-    position:absolute; inset:0;
-    backface-visibility:hidden; -webkit-backface-visibility:hidden;
-    border-radius:3px; overflow:hidden;
-    background:#efe7d6;
-  }
-  .face img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
-  .face.front img{filter:saturate(.88) contrast(.95) sepia(.08)}
-  .face.back img{filter:sepia(.14) saturate(.85) brightness(.96)}
-  .face.back{transform:rotateY(180deg); container-type:inline-size}
-  /* the sender's letter: same box and type as on the writing page (write.html) */
-  .message{
-    position:absolute; left:13%; right:13%; top:21%; bottom:18%;
-    font-family:"Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif;
-    color:#4d4446; font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;
-    white-space:pre-wrap; overflow-wrap:anywhere; overflow:hidden; pointer-events:none;
-    display:flex; flex-direction:column; justify-content:center;   /* grows from the middle, like on write.html */
-  }
-  .face .age{position:absolute; inset:0; pointer-events:none;
-    background-image:var(--noise); background-size:180px; opacity:.10}
-  .face .edge{position:absolute; inset:0; pointer-events:none;
-    box-shadow: inset 0 0 0 1px rgba(255,250,235,.35), inset 0 0 22px rgba(90,60,30,.22)}
-
-  /* ---------- Pearls ---------- */
-  .pearls{position:absolute; inset:0; pointer-events:none; z-index:-1}  /* behind envelope and card at every moment */
+  /* ---------- Pearls (same spots as the shared screen) ---------- */
+  .pearls{position:absolute; inset:0; pointer-events:none}
   .pearl{
     position:absolute; width:var(--s); height:var(--s); border-radius:50%;
     transform:translate(-50%,-50%);
     background: radial-gradient(circle at 32% 28%, #ffffff 0 10%, #f8f3ea 26%, #e6dfd1 52%, #bdb4a5 82%, #9c9488 100%);
     box-shadow: 0 2px 3px rgba(0,6,2,.55), 0 0 0 .5px rgba(0,0,0,.08), inset -1px -1.5px 2px rgba(80,70,55,.25);
   }
-  .pearl::after{ /* faint pink-green nacre sheen */
-    content:""; position:absolute; inset:0; border-radius:50%;
-    background: radial-gradient(circle at 70% 75%, rgba(255,214,226,.45) 0%, rgba(255,214,226,0) 45%),
-                radial-gradient(circle at 25% 70%, rgba(214,240,226,.3) 0%, rgba(214,240,226,0) 40%);
-  }
 
-  .replay{
-    position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; z-index:60;
-    width:38px;height:38px;border-radius:50%;border:0;
-    background:rgba(236,229,212,.1); display:grid; place-items:center;
-    opacity:0; pointer-events:none; transition:opacity .5s;
-  }
-  .replay svg{width:18px;height:18px}
-  .replay.show{opacity:1; pointer-events:auto}
-  /* zoomed and still: drop the layer hint so the browser redraws the card sharp at the new size */
-  .card.sharp{will-change:auto}
+  /* ---------- Tracing-paper envelope ---------- */
+  .envelope{width:var(--envW); height:var(--envH); margin-left:calc(var(--envW) / -2); margin-top:calc(var(--envH) / -2); pointer-events:none}
+  .env-part{position:absolute; inset:0; will-change:transform; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .env-part svg{position:absolute; left:0; top:0; overflow:visible; display:block}
+  .env-pocket{z-index:4}
+  .env-flapwrap{z-index:1}
+  .env-flap{position:absolute; left:0; top:0; width:100%; transform-origin:50% 0; transform-style:preserve-3d; will-change:transform}
+  .flap-face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .flap-in{transform:rotateX(180deg)}
 
-  /* Save: an invisible full-size copy of each side lies on top of it. Long-pressing the card hits this image,
-     so the phone shows its own menu (Android "Download image", iPhone "Save to Photos"). */
-  .face .keep{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; z-index:3;
-    pointer-events:auto; -webkit-touch-callout:default}
+  /* ---------- Card ---------- */
+  .holder{
+    width:var(--cardW); height:var(--cardH);
+    margin-left:calc(var(--cardW) / -2); margin-top:calc(var(--cardH) / -2);
+    perspective:1400px; z-index:10; will-change:transform;
+  }
+  .card{position:absolute; inset:0}
+  .card.turning{transform-style:preserve-3d; will-change:transform}
+  .face{position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden}
+  .face img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; user-select:none; -webkit-user-select:none}
+  .face.writing{container-type:inline-size}
+  .face.front{transform:rotateY(180deg); display:none; border-radius:3px; overflow:hidden}
+  .face.front img{filter:saturate(.88) contrast(.95) sepia(.08)}
+  .card.turning .face.front{display:block}
+
+  /* writing area: between the MERRY CHRISTMAS header and the ornament row */
+  .letter{
+    position:absolute; left:13%; right:13%; top:21%; bottom:18%;
+    width:auto; height:auto;
+    border:0; outline:0; resize:none; background:transparent;
+    font-family:var(--serif); color:var(--ink);
+    font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 */
+    overflow:hidden; caret-color:var(--ink);
+  }
+  .letter::placeholder{color:var(--placeholder); opacity:1}
+
+  .send{
+    width:calc(610 * var(--u)); margin-left:calc(610 * var(--u) / -2);
+    padding:calc(20 * var(--u)) 0;
+    border:1px solid #fff; border-radius:calc(20 * var(--u));
+    background:rgba(255,255,255,.5);
+    color:#fff; font-family:var(--serif); font-size:calc(24 * var(--u)); line-height:normal;
+    cursor:pointer; z-index:20;
+    transition:scale .15s ease, background .2s ease, opacity .3s;
+  }
+  .send:active{scale:.98; background:rgba(255,255,255,.6)}
+  .send:focus-visible{outline:2px solid #fff; outline-offset:3px}
+  .send:disabled{opacity:.55; cursor:default}
+  /* sitting on the pale envelope: a solid grey (what the half-white button looks like on black), so the letters read */
+  /* on the envelope: white 70% with a white stroke; the letters are pure white, embossed like a blind-pressed print */
+  .send.on-env{
+    background:rgba(255,255,255,.7); border-color:#fff; color:#fff;
+    /* raised white thread, like embroidered lace: a lit top edge, a crisp edge shadow right under the letters,
+       then a softer shadow the raised letters throw onto the paper */
+    text-shadow:
+      0 -1px 0 rgba(255,255,255,1),
+      0 1px 0 rgba(120,108,96,.75),
+      0 1.5px 1px rgba(70,60,50,.55),
+      0 3px 4px rgba(50,40,30,.38),
+      0 5px 10px rgba(40,30,20,.22);
+    font-weight:600; letter-spacing:.01em;
+    transition:scale .15s ease, background .6s ease, opacity .3s;
+  }
+  .send.on-env:active{background:rgba(255,255,255,.78)}
+  .send.moving, .send.moving:disabled{opacity:1}       /* fully visible while it is being peeled and stuck */
+  /* while peeling, the button itself is invisible: its front and its rolled-up backing are drawn by two layers */
+  .send.peeling{background:transparent; border-color:transparent; color:transparent; text-shadow:none}
+  .peel-front, .peel-back{position:absolute; inset:-1px; pointer-events:none; box-sizing:border-box}
+  .peel-front{display:flex; align-items:center; justify-content:center}
+  /* the sticker's backing: the same white 70% as the button, so where it overlaps the sticker it looks denser */
+  .peel-back{right:auto; will-change:left, width; background:rgba(255,255,255,.7); border:1px solid #fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.12)}
+
+  .shake{animation:shake .35s ease}
+  @keyframes shake{20%,60%{translate:-6px 0}40%,80%{translate:6px 0}}
+
+  /* round translucent buttons (home top left, share top right), same as the shared screen's replay */
+  .archive{
+    position:fixed; top:calc(env(safe-area-inset-top) + 14px); right:14px; z-index:68;
+    width:38px; height:38px; border-radius:50%; border:0;
+    background:rgba(236,229,212,.1); display:grid; place-items:center; cursor:pointer;
+    transition:background .2s;
+  }
+  .archive:active{background:rgba(236,229,212,.2)}
+  .archive:focus-visible{outline:2px solid #fff; outline-offset:3px}
+  .archive svg{width:18px; height:18px}
+  .archive.home{right:auto; left:14px}                /* same round button, top left */
+
+  /* ---------- Sharing link sheet (used when the browser has no native share sheet) ---------- */
+  .sheet-bg{position:fixed; inset:0; z-index:70; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .3s}
+  .sheet-bg.open{opacity:1; pointer-events:auto}
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:71; margin:0 auto; max-width:460px;
+    padding:10px 20px calc(env(safe-area-inset-bottom) + 22px);
+    border-radius:20px 20px 0 0; background:rgba(28,28,27,.92);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    border-top:1px solid rgba(255,255,255,.12);
+    color:#ece5d4; font-family:-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    transform:translateY(105%); transition:transform .38s cubic-bezier(.2,.8,.2,1);
+  }
+  .sheet.open{transform:none}
+  .sheet .grab{width:36px; height:5px; border-radius:3px; background:rgba(255,255,255,.25); margin:0 auto 14px}
+  .sheet h2{font:600 17px/1.3 var(--serif); text-align:center; letter-spacing:.02em}
+  .sheet .sub{font-size:13px; opacity:.6; text-align:center; margin-top:4px}
+  .sheet .link{
+    display:flex; align-items:center; gap:10px; margin:16px 0 18px; padding:11px 12px;
+    border-radius:12px; background:rgba(255,255,255,.08);
+  }
+  .sheet .link span{flex:1; min-width:0; font-size:13px; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .sheet .link button{flex:none; border:0; border-radius:8px; padding:7px 12px; background:#ece5d4; color:#111; font:600 13px/1 inherit; cursor:pointer}
+  .targets{display:grid; grid-template-columns:repeat(4, 1fr); gap:14px 6px}
+  .targets button{border:0; background:none; color:inherit; font:12px/1.2 inherit; display:flex; flex-direction:column; align-items:center; gap:7px; cursor:pointer}
+  .targets i{width:52px; height:52px; border-radius:50%; display:grid; place-items:center; background:rgba(255,255,255,.1)}
+  .targets svg{width:24px; height:24px}
+  .targets i.kakao{background:#FEE500}
+  .sheet .cancel{display:block; width:100%; margin-top:20px; padding:14px; border:0; border-radius:14px; background:rgba(255,255,255,.08); color:inherit; font:15px/1 inherit; cursor:pointer}
+
+  .toast{
+    position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 32px);
+    transform:translate(-50%, 12px); opacity:0; pointer-events:none; z-index:30;
+    padding:10px 16px; border-radius:99px;
+    background:rgba(255,255,255,.14); color:#fff;
+    font:14px/1.3 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px);
+    transition:opacity .25s, transform .25s;
+  }
+  .toast.show{opacity:1; transform:translate(-50%, 0)}
+  @media (prefers-reduced-motion: reduce){ .shake{animation:none} .toast{transition:none} }
 </style>
 </head>
 <body>
-<div class="backdrop"></div>
-
-<!-- shared paper textures -->
-<svg width="0" height="0" style="position:absolute">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <!-- ivory laid paper: noise turned into a tiny embossed relief -->
-    <filter id="paper" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency="1.1 .7" numOctaves="2" seed="3" result="n"/>
-      <feDiffuseLighting in="n" surfaceScale=".5" diffuseConstant="1" lighting-color="#fff" result="l">
-        <feDistantLight azimuth="235" elevation="60"/>
-      </feDiffuseLighting>
-      <feComposite in="SourceGraphic" in2="l" operator="arithmetic" k1=".38" k2=".68" result="m"/>
-      <feComposite in="m" in2="SourceGraphic" operator="in"/>
-    </filter>
-    <!-- coarser kraft-beige liner -->
-    <filter id="liner" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-      <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="9" result="n"/>
-      <feDiffuseLighting in="n" surfaceScale=".8" diffuseConstant="1" lighting-color="#fff" result="l">
-        <feDistantLight azimuth="235" elevation="55"/>
-      </feDiffuseLighting>
-      <feComposite in="SourceGraphic" in2="l" operator="arithmetic" k1=".6" k2=".5" result="m"/>
-      <feComposite in="m" in2="SourceGraphic" operator="in"/>
-    </filter>
     <!-- tracing paper: white whose opacity drifts in soft clouds, plus a fine fibre grain -->
     <filter id="vellum" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feTurbulence type="fractalNoise" baseFrequency=".011 .016" numOctaves="3" seed="5" result="cloud"/>
@@ -204,22 +227,13 @@
       <feMerge result="m"><feMergeNode in="veil"/><feMergeNode in="grain"/></feMerge>
       <feComposite in="m" in2="SourceGraphic" operator="in"/>
     </filter>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
-    <filter id="softer" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
-    <linearGradient id="foldTop" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#5a4426" stop-opacity=".38"/>
-      <stop offset=".12" stop-color="#5a4426" stop-opacity=".12"/>
-      <stop offset=".35" stop-color="#5a4426" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="foldHinge" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0" stop-color="#5a4426" stop-opacity=".22"/>
-      <stop offset=".18" stop-color="#5a4426" stop-opacity="0"/>
-    </linearGradient>
   </defs>
 </svg>
 
-<div class="stage" id="stage">
-  <div class="envelope" id="envelope" role="button" aria-label="봉투 열기">
+<div class="stage">
+  <div class="pearls" id="pearls"></div>
+
+  <div class="envelope centered" id="envelope">
     <div class="env-part env-back" id="envBack"></div>
     <div class="env-part env-pocket" id="envPocket"></div>
     <div class="env-part env-flapwrap" id="flapwrap">
@@ -230,53 +244,67 @@
     </div>
   </div>
 
-  <div class="pearls" id="pearls"></div>
-
-  <div class="card-holder" id="holder">
-    <div class="card-shadow" id="cardShadow"></div>
+  <div class="holder centered" id="holder">
     <div class="card" id="card">
-      <div class="face front">
-        <img src="front.jpg" alt="Merry Christmas 카드 앞면" draggable="false">
-        <div class="age"></div><div class="edge"></div>
-        <img class="keep" id="keepFront" alt="Merry Christmas 엽서 앞면">
+      <div class="face writing">
+        <img src="assets/writer-card-back.png" alt="" draggable="false">
+        <textarea id="letter" class="letter" autocomplete="off" placeholder="Write a letter" maxlength="400" aria-label="엽서에 쓸 내용"></textarea>
       </div>
-      <div class="face back">
-        <img src="back.jpg" alt="카드 뒷면" draggable="false">
-        <div class="message" id="message"></div>
-        <div class="age"></div><div class="edge"></div>
-        <img class="keep" id="keepBack" alt="Merry Christmas 엽서 뒷면">
+      <div class="face front">
+        <img src="front.jpg" alt="" draggable="false">
       </div>
     </div>
   </div>
+
+  <button id="send" class="send centered" type="button">Send My Regards</button>
 </div>
-
-<div class="vignette"></div>
-<div class="grain"></div>
-
-<button class="replay" id="replay" aria-label="다시 보기">
-  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+<button id="home" class="archive home" type="button" aria-label="처음 화면으로">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5"/></svg>
 </button>
+<button id="sharePage" class="archive" type="button" aria-label="이 페이지 공유하기">
+  <svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3.5"/><path d="M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>
+</button>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
+  <div class="grab"></div>
+  <h2 id="sheetTitle">Sharing link</h2>
+  <p class="sub">엽서 링크를 보낼 곳을 골라주세요</p>
+  <div class="link"><span id="sheetUrl"></span><button type="button" data-to="copy">복사</button></div>
+  <div class="targets">
+    <button type="button" data-to="kakao"><i class="kakao"><svg viewBox="0 0 24 24"><path fill="#191919" d="M12 4C7 4 3 7.1 3 11c0 2.5 1.7 4.7 4.2 6l-1 3.6c-.1.3.3.6.6.4l4.3-2.9H12c5 0 9-3.1 9-7S17 4 12 4z"/></svg></i>카카오톡</button>
+    <button type="button" data-to="sms"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg></i>메시지</button>
+    <button type="button" data-to="mail"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></i>메일</button>
+    <button type="button" data-to="line"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="15" rx="5"/><path d="M8 9v5h3M13 9v5M16 14V9l2.5 5V9"/></svg></i>LINE</button>
+    <button type="button" data-to="x"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M20 4 4 20"/></svg></i>X</button>
+    <button type="button" data-to="facebook"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 21v-8h3l.5-3.5H14V7.5c0-1 .4-1.7 1.8-1.7H18V2.7A22 22 0 0 0 15.3 2.5c-2.7 0-4.3 1.6-4.3 4.6v2.4H8V13h3v8"/></svg></i>Facebook</button>
+    <button type="button" data-to="copy"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></i>링크 복사</button>
+    <button type="button" data-to="native" id="toNative" hidden><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></i>더보기</button>
+    <button type="button" data-to="open"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></i>미리보기</button>
+  </div>
+  <button type="button" class="cancel" id="sheetCancel">취소</button>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-
-  // letter written on write.html arrives as ?m=<base64url UTF-8>
-  try {
-    const m = new URLSearchParams(location.search).get('m');
-    if (m){
-      const bin = atob(m.replace(/-/g, '+').replace(/_/g, '/'));
-      $('message').textContent = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
-    }
-  } catch (_) {}
-  const stage = $('stage'), flap = $('flap'), flapwrap = $('flapwrap'),
-        holder = $('holder'), card = $('card'), replay = $('replay'), cardShadow = $('cardShadow');
+  const letter = $('letter'), send = $('send'), toast = $('toast');
+  const holder = $('holder'), card = $('card'), flap = $('flap'), flapwrap = $('flapwrap');
   const parts = [...document.querySelectorAll('.env-part')];
-  const glares = card.querySelectorAll('.glare');
-  const setEnv = v => parts.forEach(p => p.style.transform = v);
+  const DRAFT = 'xmas-card-draft';
 
-  // ---------- Envelope drawing ----------
-  // polygon with each corner softened by its own radius
+  // ---------- Pearls: same positions and size as the shared screen ----------
+  const pearlPos = [
+    [12,14],[84,9],[70,24],[8,46],[93,52],
+    [18,80],[47,90],[80,86],[34,6],
+    [55,16],[25,32],[90,70],[6,66],[64,95],[9,92]
+  ];
+  const PEARL = 6.5;
+  $('pearls').innerHTML = pearlPos.map(([x,y]) =>
+    `<i class="pearl" style="left:${x}%;top:${y}%;--s:${PEARL}px"></i>`).join('');
+
+  // ---------- Envelope drawing (same shapes as the shared screen) ----------
   function rp(pts, rs){
     const n = pts.length; let d = '';
     for (let i = 0; i < n; i++){
@@ -294,14 +322,10 @@
   function buildEnvelope(){
     const W = parts[0].offsetWidth, H = parts[0].offsetHeight;
     const c = Math.max(5, W*.018);
-    const EDGE = 'rgba(255,255,255,.38)';   // folded edges catch light and read brighter
-
-    // back panel: one sheet of tracing paper
+    const EDGE = 'rgba(255,255,255,.38)';
     $('envBack').innerHTML = svg(W, H, `
       <rect width="${W}" height="${H}" rx="${c}" fill="#fff" filter="url(#vellum)"/>
       <rect x=".5" y=".5" width="${W-1}" height="${H-1}" rx="${c}" fill="none" stroke="rgba(255,255,255,.22)"/>`);
-
-    // front pocket: each flap is its own translucent sheet, so overlaps build up naturally
     const sideL = rp([[0,0],[W*.47,H*.52],[0,H]], [c, W*.05, c]);
     const sideR = rp([[W,0],[W,H],[W*.53,H*.52]], [c, c, W*.05]);
     const bottom = rp([[0,H],[W*.355,H*.47],[W*.645,H*.47],[W,H]], [c, W*.07, W*.07, c]);
@@ -312,12 +336,10 @@
       <path d="${sideR}" fill="none" stroke="${EDGE}" stroke-width="1"/>
       <path d="${bottom}" fill="#fff" filter="url(#vellum)" opacity=".8"/>
       <path d="${bottom}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2"/>`);
-
-    // top flap, same paper on both faces
     const fh = H*.66;
     flap.style.height = fh + 'px';
     const tri = [[0,0],[W,0],[W/2,fh]], triR = [c*.6, c*.6, W*.11];
-    const mirror = pts => pts.map(([x,y]) => [x, fh - y]);   // inner face is pre-flipped on X
+    const mirror = pts => pts.map(([x,y]) => [x, fh - y]);
     const face = pts => `
       <path d="${rp(pts, triR)}" fill="#fff" filter="url(#vellum)" opacity=".85"/>
       <path d="${rp(pts, triR)}" fill="none" stroke="${EDGE}" stroke-width="1"/>`;
@@ -325,390 +347,413 @@
     $('flapIn').innerHTML  = svg(W, fh, face(mirror(tri)));
   }
 
-  const ease = 'cubic-bezier(.22,.8,.24,1)';
-  let opened = false, interactive = false, interactiveAt = 0;
-  const BASE_TILT = -2.5;
-
+  // ---------- Layout ----------
+  // Writing: card on top, open envelope tucked behind it (as on the shared screen), Send below.
+  // Sealed: the closed envelope and the button are centred together.
+  const ENV_SCALE = .96, TILT = 0;
+  const CARD_LOWER = 160;         // writing card sits 160px lower over the envelope
   const geo = () => {
-    const H = innerHeight;
-    const envH = parts[0].offsetHeight, cardH = holder.offsetHeight;
-    const MM = 96 / 25.4;                                  // CSS px per mm
-    const k = (parts[0].offsetWidth - 4*MM) / holder.offsetWidth;   // card = envelope minus 2mm per side
-    // envelope drops ~50mm (189 CSS px on a 375px-wide phone) so its open flap tucks right behind the card;
-    // kept proportional to the envelope so the overlap looks the same on any screen
-    const drop = envH * 0.745;
-    const envScale = .96;
-    // group spans card top .. envelope bottom; shift both so that span is centred on screen
-    const cardFinal = -(drop + envH*envScale/2 - cardH/2) / 2;
-    const restY = cardFinal + drop;
-    // highest point of the card on its way out: just clear of the (sinking) envelope
-    const peakY = Math.min(cardFinal - cardH*0.45, -envH*0.42);
-    return { k, restY, cardFinal, envScale, peakY, insideY: 0 };
+    const envH = parts[0].offsetHeight, envW = parts[0].offsetWidth, cardH = holder.offsetHeight, cardW = holder.offsetWidth;
+    const btnH = send.offsetHeight, gap = 33 * cardW / 611;
+    const MM = 96 / 25.4;
+    const k = (envW * ENV_SCALE - 4*MM) / cardW;            // card inside = envelope minus 2mm per side
+    const drop = envH * .745;                                  // envelope centre below card centre
+    const envHalf = envH * ENV_SCALE / 2;
+    const span = cardH/2 + drop + envHalf + gap + btnH;        // card top .. button bottom
+    const topY = -span/2 + cardH/2;                           // card position the envelope is laid out from
+    const envY = topY + drop;
+    const cardY = topY + CARD_LOWER;
+    const btnY = envY + envHalf + gap;
+    const lift = -envY;                                        // sealed: the envelope glides to the screen centre
+    const sealBtnY = -btnH / 2;                                // and the button sits in the middle of it
+    const peakY = envY - envHalf - cardH * (1 + k) / 4 - 8;    // card just clear of the envelope's top edge
+    return { k, cardY, envY, btnY, lift, peakY, sealBtnY };
   };
 
-  function placeInside(){
+  const envT = (y) => `translateY(${y}px) scale(${ENV_SCALE})`;
+  const setEnv = (y) => parts.forEach(p => p.style.transform = envT(y));
+
+  const FLAP_OPEN = 'perspective(1000px) rotateX(180deg)', FLAP_SHUT = 'perspective(1000px) rotateX(0deg)';
+  let state = 'sealed';           // writing | busy | sealed (first screen: sealed)
+  function place(){
     const g = geo();
-    holder.style.zIndex = 3;
-    holder.style.transform = `translateY(${g.insideY}px) scale(${g.k})`;
-    setEnv('translateY(0px)');
-    flap.style.transform = 'perspective(1000px) rotateX(0deg)';
-    flapwrap.style.zIndex = 5;
-    cardShadow.style.opacity = 0;
-    card.style.transform = '';
-  }
-  buildEnvelope(); placeInside();
-  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { buildEnvelope(); if (!opened) placeInside(); }, 120); });
-
-  async function openEnvelope(){
-    if (opened) return; opened = true;
-    askMotionPermission();
-    const g = geo();
-
-    // timeline (ms): flap 0-650 · card rises 420-1350 then settles 1350-2350 · envelope sinks 650-1850
-    const smooth = 'cubic-bezier(.45,.05,.25,1)';
-    flap.animate([
-      { transform:'perspective(1000px) rotateX(0deg)' },
-      { transform:'perspective(1000px) rotateX(180deg)' }
-    ], { duration:650, easing:'cubic-bezier(.45,0,.25,1)', fill:'forwards' });
-    setTimeout(() => { flapwrap.style.zIndex = 1; }, 330);          // flap edge-on: slip it behind the card
-
-    parts.forEach(p => p.animate([
-      { transform:'translateY(0px) scale(1)' },
-      { transform:`translateY(${g.restY}px) scale(${g.envScale})` }
-    ], { duration:1200, delay:650, easing:smooth, fill:'forwards' }));
-
-    const rise = 930, settle = 1000;
-    const cardAnim = holder.animate([
-      { transform:`translateY(${g.insideY}px) scale(${g.k}) rotate(0deg)`, easing:'cubic-bezier(.4,0,.6,1)' },
-      { transform:`translateY(${g.peakY}px) scale(${(g.k+1)/2}) rotate(${BASE_TILT*.6}deg)`, offset: rise/(rise+settle), easing:'cubic-bezier(.35,0,.2,1)' },
-      { transform:`translateY(${g.cardFinal}px) scale(1) rotate(${BASE_TILT}deg)` }
-    ], { duration:rise+settle, delay:420, fill:'forwards' });
-    setTimeout(() => { holder.style.zIndex = 10; cardShadow.style.opacity = 1; }, 420 + rise - 60);  // card is clear of the envelope
-
-    await cardAnim.finished;
-    holder.style.transform = `translateY(${g.cardFinal}px)`;
-    cardAnim.cancel();
-    S.rz.x = S.rz.t = BASE_TILT; S.rz.v = 0; S.idle.x = S.idle.t = 1;
-    card.style.transform = `rotateZ(${BASE_TILT}deg)`;   // same frame as the hand-off: no 1-frame flash at 0°
-    interactiveAt = performance.now();
-    interactive = true;
-    loadHiRes(); prepareKeep();
-    replay.classList.add('show');
-  }
-  stage.addEventListener('click', () => { if (!opened) openEnvelope(); });
-
-  replay.addEventListener('click', () => {
-    interactive = false; opened = false;
-    Object.values(S).forEach(s => { s.x = s.t = s.v = 0; });
-    resetZoomState(); pts.clear(); pinch = null; pointer = null; pos.x = pos.y = 0;
-    card.style.transform = ''; cardShadow.style.transform = '';
-    parts.forEach(p => p.getAnimations().forEach(a => a.cancel()));
-    flap.getAnimations().forEach(a => a.cancel());
-    placeInside();
-    replay.classList.remove('show');
-  });
-
-  // ---------- Spring physics ----------
-  const spring = (stiff, damp) => ({ x:0, v:0, t:0, stiff, damp });
-  const S = {
-    x: spring(170, 18), y: spring(170, 18),
-    rx: spring(220, 16), ry: spring(220, 16),
-    flip: spring(90, 13),
-    glare: spring(200, 20),
-    rz: spring(120, 16),          // resting tilt, eased instead of snapping
-    idle: spring(60, 14),         // idle float fades out/in when touched
-    zoom: spring(260, 26),        // pinch zoom (1 = normal size)
-    px: spring(260, 26), py: spring(260, 26),   // pan while zoomed
-  };
-  const resetZoomState = () => { S.zoom.x = S.zoom.t = 1; S.zoom.v = 0; S.px.x = S.px.t = S.py.x = S.py.t = 0; };
-  resetZoomState();
-  let pointer = null, lastTap = { t:0, x:0, y:0 };
-  const pos = { x:0, y:0 };      // where the card was left: it stays there after you let go
-  const gyro = { x:0, y:0, on:false };
-  const MAX_TILT = 22, MIN_ZOOM = 1, MAX_ZOOM = 4;
-  const pts = new Map();        // every finger currently down: id -> {x, y}
-  let pinch = null;             // two-finger gesture state
-
-  function rel(e){
-    const h = holder.getBoundingClientRect();
-    const r = { left:h.left + S.x.x, top:h.top + S.y.x, width:h.width, height:h.height };
-    return { nx: ((e.clientX - r.left)/r.width)*2 - 1, ny: ((e.clientY - r.top)/r.height)*2 - 1,
-             px: (e.clientX - r.left)/r.width*100, py: (e.clientY - r.top)/r.height*100 };
-  }
-  const setGlare = (px, py) => glares.forEach(g => { g.style.setProperty('--gx', px+'%'); g.style.setProperty('--gy', py+'%'); });
-  const rubber = (d, lim) => lim * Math.tanh(d / (lim*1.6));
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const zoomed = () => S.zoom.t > 1.02;
-  const centre = () => { const r = holder.getBoundingClientRect(); return { x: r.left + r.width/2 + pos.x, y: r.top + r.height/2 + pos.y }; };
-  // keep the card's centre on screen (with a 40px margin)
-  function clampPos(x, y){
-    const r = holder.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
-    return [clamp(x, 40 - cx, innerWidth - 40 - cx), clamp(y, 40 - cy, innerHeight - 40 - cy)];
-  }
-  // keep the enlarged card from being dragged completely off screen
-  function clampPan(x, y, z){
-    const mx = holder.offsetWidth*(z - 1)/2 + 40, my = holder.offsetHeight*(z - 1)/2 + 40;
-    return [clamp(x, -mx, mx), clamp(y, -my, my)];
-  }
-  function setZoomNow(z, x, y){                 // fingers drive the card directly, no lag
-    [x, y] = clampPan(x, y, Math.max(1, z));
-    S.zoom.x = S.zoom.t = z; S.zoom.v = 0;
-    S.px.x = S.px.t = x; S.px.v = 0;
-    S.py.x = S.py.t = y; S.py.v = 0;
-  }
-  function settleZoom(){                        // after a gesture: spring back into the allowed range
-    const z = clamp(S.zoom.t, MIN_ZOOM, MAX_ZOOM);
-    if (z < 1.05){ S.zoom.t = 1; S.px.t = 0; S.py.t = 0; return; }
-    const [x, y] = clampPan(S.px.t, S.py.t, z);
-    S.zoom.t = z; S.px.t = x; S.py.t = y;
-  }
-  function resetZoom(){ S.zoom.t = 1; S.px.t = 0; S.py.t = 0; }
-  const stopTilt = () => { S.x.t = pos.x; S.y.t = pos.y; S.rx.t = S.ry.t = 0; S.glare.t = 0; };
-
-  function startPinch(){
-    const [a, b] = [...pts.values()], c = centre();
-    pinch = {
-      d0: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)),
-      z0: S.zoom.x,
-      m0: { x: (a.x + b.x)/2 - c.x, y: (a.y + b.y)/2 - c.y },
-      p0: { x: S.px.x, y: S.py.x },
-    };
-    pointer = null; stopTilt(); lastTap.t = 0;
-  }
-  function startPan(id, x, y){
-    pointer = { id, mode:'pan', sx:x, sy:y, p0x:S.px.x, p0y:S.py.x, t:performance.now(), moved:false };
-  }
-
-  stage.addEventListener('pointerdown', e => {
-    if (!interactive) return;
-    pts.set(e.pointerId, { x:e.clientX, y:e.clientY });
-    if (pts.size === 2){ startPinch(); return; }
-    if (pts.size > 2) return;
-    if (zoomed()){ startPan(e.pointerId, e.clientX, e.clientY); return; }
-    if (!holder.contains(e.target)) return;     // tilting starts on the card itself
-    pointer = { id:e.pointerId, mode:'tilt', sx:e.clientX, sy:e.clientY, t:performance.now(), moved:false };
-    track(e); S.glare.t = 1;
-  });
-  addEventListener('pointermove', e => {
-    if (!pts.has(e.pointerId)) return;
-    pts.set(e.pointerId, { x:e.clientX, y:e.clientY });
-    if (pinch && pts.size >= 2){
-      const [a, b] = [...pts.values()], c = centre();
-      const d = Math.hypot(b.x - a.x, b.y - a.y);
-      let z = pinch.z0 * d / pinch.d0;
-      // soft limits: you can push a little past min/max, it springs back on release
-      if (z < MIN_ZOOM) z = MIN_ZOOM - rubber(MIN_ZOOM - z, .25);
-      if (z > MAX_ZOOM) z = MAX_ZOOM + rubber(z - MAX_ZOOM, .6);
-      const m = { x: (a.x + b.x)/2 - c.x, y: (a.y + b.y)/2 - c.y };
-      // zoom around the point between the fingers, and follow it as they move
-      const k = z / pinch.z0;
-      setZoomNow(z, m.x - (pinch.m0.x - pinch.p0.x)*k, m.y - (pinch.m0.y - pinch.p0.y)*k);
-      return;
+    if (state === 'sealed'){
+      setEnv(g.envY + g.lift);
+      holder.style.transform = `translateY(${g.envY + g.lift}px) scale(${g.k})`;
+      send.style.transform = `translateY(${g.sealBtnY}px)`;
+    } else {
+      setEnv(g.envY);
+      holder.style.transform = `translateY(${g.cardY}px) rotate(${TILT}deg)`;
+      send.style.transform = `translateY(${g.btnY}px)`;
     }
-    if (!pointer || e.pointerId !== pointer.id) return;
-    if (Math.hypot(e.clientX - pointer.sx, e.clientY - pointer.sy) > 10) pointer.moved = true;
-    if (pointer.mode === 'pan') setZoomNow(S.zoom.x, pointer.p0x + e.clientX - pointer.sx, pointer.p0y + e.clientY - pointer.sy);
-    else track(e);
-  });
-  function track(e){
-    const p = rel(e);
-    const nx = Math.max(-1.3, Math.min(1.3, p.nx)), ny = Math.max(-1.3, Math.min(1.3, p.ny));
-    S.ry.t =  nx * MAX_TILT;
-    S.rx.t = -ny * MAX_TILT;
-    // the card follows the finger anywhere on screen
-    [S.x.t, S.y.t] = clampPos(pos.x + e.clientX - pointer.sx, pos.y + e.clientY - pointer.sy);
-    setGlare(p.px, p.py);
   }
-  function release(e){
-    if (!pts.has(e.pointerId)) return;
-    pts.delete(e.pointerId);
-    if (pinch){
-      if (pts.size < 2){
-        pinch = null; settleZoom();
-        // a finger still down keeps panning, so lifting one finger doesn't jolt the card
-        if (pts.size === 1 && zoomed()){ const [[id, q]] = [...pts]; startPan(id, q.x, q.y); }
-        else pointer = null;
+  buildEnvelope();
+  // first screen: the card is already in the closed envelope, illustration side up
+  flap.style.transform = FLAP_SHUT; flapwrap.style.zIndex = 5;
+  holder.style.zIndex = 3;
+  card.classList.add('turning'); card.style.transform = 'rotateY(180deg)';
+  letter.readOnly = true;
+  send.classList.add('on-env');
+  place();
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (state !== 'busy'){ buildEnvelope(); place(); } }, 120); });
+
+  // ---------- Motion ----------
+  const run = (el, frames, opts) => el.animate(frames, { fill:'forwards', ...opts }).finished;
+  // ---------- Sticker motion for the button (after the reference recording) ----------
+  // stick(u): u = 0 nothing there .. 1 fully stuck.
+  //   0 → .35  the backing (white 70%) appears at the right end and grows to the left — the sticker itself still hidden
+  //   .35 → 1  the backing travels to the left; behind it the sticker is revealed (mask reveal). Where the curl of
+  //            the backing lies over the revealed sticker the two layers add up and look denser.
+  // Leaving is the same played backwards (the sticker is wiped away to the right and vanishes),
+  // then it appears at the new place.
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeIO = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+  const easeO = t => 1 - Math.pow(1 - t, 3);
+  const labelOf = () => [...send.childNodes].filter(n => n.nodeType === 3).map(n => n.data).join('').trim();
+  function looks(){
+    const c = getComputedStyle(send);
+    return { background:c.backgroundColor, border:`${c.borderTopWidth} solid ${c.borderTopColor}`, radius:c.borderTopLeftRadius,
+             color:c.color, textShadow:c.textShadow, font:c.font, label:labelOf() };
+  }
+  function tapeMove(fromY, toY, after){
+    return new Promise(done => {
+      send.style.transition = 'none';
+      send.classList.remove('peeling');
+      const mk = c => { const el = document.createElement('span'); el.className = c; return el; };
+      const front = mk('peel-front'), back = mk('peel-back');
+      let radius = '0px';
+      const dress = l => {
+        Object.assign(front.style, { background:l.background, border:l.border, borderRadius:l.radius, color:l.color, textShadow:l.textShadow, font:l.font });
+        front.textContent = l.label;
+        radius = l.radius;
+      };
+      dress(looks());
+      send.classList.add('moving', 'peeling');
+      send.append(front, back);
+
+      const W = send.offsetWidth + 2, H = send.offsetHeight + 2;   // the layers sit at inset:-1px
+      const G = W * .42;                                           // full width of the backing
+      // one smooth curve: the backing's left edge moves the whole time, the fold (where the sticker shows)
+      // follows a little later, so the backing first grows from the right end, then slides left — no stop between
+      const easeS = t => -(Math.cos(Math.PI * t) - 1) / 2;
+      function stick(u, y){
+        const left = W * (1 - easeS(u));
+        const v = Math.max(0, (u - .28) / .72), f = W * (1 - easeS(v));
+        const curl = 14 * Math.sin(Math.PI * Math.min(1, v));      // the backing's curl lying over the sticker
+        const right = u >= 1 ? left : Math.min(W, f + curl);
+        front.style.clipPath = f < W - .5 ? `inset(0 0 0 ${Math.max(0, f)}px)` : 'inset(0 0 0 100%)';
+        const w = Math.max(0, right - left);
+        back.style.display = w > .5 ? '' : 'none';
+        back.style.left = left + 'px';
+        back.style.width = w + 'px';
+        // the curled end is rounder than the sticker's own corners
+        const curlR = Math.min(H * .5, w / 2), r = Math.min(parseFloat(radius) || 0, w / 2);
+        back.style.borderRadius = `${r}px ${curlR}px ${curlR}px ${r}px`;
+        send.style.transform = `translateY(${y}px)`;
       }
+      const T_OUT = 640, T_GAP = 120, T_IN = 900, start = performance.now();
+      let swapped = false;
+      (function tick(now){
+        const e = now - start;
+        if (e >= T_OUT && !swapped){                       // while it is gone: new label / style for where it lands
+          swapped = true;
+          after && after();
+          send.classList.remove('peeling');
+          if (!front.isConnected) send.append(front, back);   // a label change may have wiped the children
+          dress(looks()); send.classList.add('peeling');
+        }
+        if (e < T_OUT){                                    // peel away: the sticker played backwards, at the old place
+          stick(1 - e / T_OUT, fromY);
+        } else if (e < T_OUT + T_GAP){                     // gone
+          stick(0, toY);
+        } else if (e < T_OUT + T_GAP + T_IN){              // appear and stick at the new place
+          stick((e - T_OUT - T_GAP) / T_IN, toY);
+        } else {
+          front.remove(); back.remove();
+          send.classList.remove('peeling', 'moving');
+          send.style.transform = `translateY(${toY}px)`;
+          requestAnimationFrame(() => { send.style.transition = ''; });
+          done();
+          return;
+        }
+        requestAnimationFrame(tick);
+      })(start);
+    });
+  }
+  const settle = el => el.getAnimations().forEach(a => { try { a.commitStyles(); } catch (_) {} a.cancel(); });
+
+  // Send done: card turns over, rises, slips into the envelope, flap closes, envelope + button glide to centre
+  async function sealCard(){
+    state = 'busy';
+    letter.blur(); letter.readOnly = true; send.disabled = true;
+    const g = geo();
+    card.classList.add('turning');
+
+    const flip = run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
+      { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
+    const up = run(holder, [
+      { transform:`translateY(${g.cardY}px) scale(1)`, easing:'cubic-bezier(.45,.05,.3,1)' },
+      { transform:`translateY(${g.peakY}px) scale(${(1+g.k)/2})`, offset:.55, easing:'cubic-bezier(.5,0,.35,1)' },
+      { transform:`translateY(${g.envY}px) scale(${g.k})` }
+    ], { duration:1500, delay:500 });
+    // once the card is above the envelope's top edge, put it between the back and the pocket
+    setTimeout(() => { holder.style.zIndex = 3; }, 500 + 1500*.55);
+    await Promise.all([flip, up]);
+
+    flapwrap.style.zIndex = 5;
+    const shut = run(flap, [{ transform:FLAP_OPEN }, { transform:FLAP_SHUT }],
+      { duration:650, easing:'cubic-bezier(.45,0,.25,1)' });
+    await shut;
+
+    const glide = { duration:900, easing:'cubic-bezier(.45,.05,.25,1)' };
+    await Promise.all([
+      ...parts.map(p => run(p, [{ transform:envT(g.envY) }, { transform:envT(g.envY + g.lift) }], glide)),
+      run(holder, [{ transform:`translateY(${g.envY}px) scale(${g.k})` }, { transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }], glide),
+      tapeMove(g.btnY, g.sealBtnY, () => { send.classList.add('on-env'); send.textContent = 'Send My Regards'; }),
+    ]);
+
+    [card, holder, flap, send, ...parts].forEach(settle);
+    send.style.filter = send.style.transformOrigin = '';
+    state = 'sealed'; place();
+    send.textContent = 'Send My Regards';
+    send.disabled = false;
+  }
+
+  // Send My Regards: the button slides back down, the envelope opens and a blank card comes out, writing side up
+  async function newLetter(){
+    state = 'busy'; send.disabled = true;
+    letter.value = ''; lastGood = ''; centerText();
+    try { localStorage.removeItem(DRAFT); } catch (_) {}
+    const g = geo();
+
+    const glide = { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' };
+    await Promise.all([
+      ...parts.map(p => run(p, [{ transform:envT(g.envY + g.lift) }, { transform:envT(g.envY) }], glide)),
+      run(holder, [{ transform:`translateY(${g.envY + g.lift}px) scale(${g.k})` }, { transform:`translateY(${g.envY}px) scale(${g.k})` }], glide),
+      tapeMove(g.sealBtnY, g.btnY, () => { send.classList.remove('on-env'); send.textContent = 'Send'; }),
+    ]);
+
+    const open = run(flap, [{ transform:FLAP_SHUT }, { transform:FLAP_OPEN }],
+      { duration:650, easing:'cubic-bezier(.45,0,.25,1)' });
+    setTimeout(() => { flapwrap.style.zIndex = 1; }, 330);
+    await open;
+
+    const out = run(holder, [
+      { transform:`translateY(${g.envY}px) scale(${g.k})`, easing:'cubic-bezier(.4,0,.6,1)' },
+      { transform:`translateY(${g.peakY}px) scale(${(1+g.k)/2})`, offset:.45, easing:'cubic-bezier(.35,0,.2,1)' },
+      { transform:`translateY(${g.cardY}px) scale(1)` }
+    ], { duration:1700 });
+    setTimeout(() => { holder.style.zIndex = 10; }, 1700*.45);
+    const turn = run(card, [{ transform:'rotateY(180deg)' }, { transform:'rotateY(360deg)' }],
+      { duration:900, delay:800, easing:'cubic-bezier(.45,.05,.25,1)' });
+    await Promise.all([out, turn]);
+
+    [card, holder, flap, send, ...parts].forEach(settle);
+    send.style.filter = send.style.transformOrigin = '';
+    card.style.transform = ''; card.classList.remove('turning');
+    state = 'writing'; place();
+    send.textContent = 'Send';
+    letter.readOnly = false; send.disabled = false;
+  }
+
+  // ---------- Writing ----------
+  // every visit starts with a blank card; old drafts are not kept
+  try { localStorage.removeItem(DRAFT); } catch (_) {}
+  letter.value = '';
+
+  // text grows from the middle of the writing area: pad the top by half the free space.
+  // Measured with the box collapsed, so scrollHeight is the text's own height.
+  function textHeight(){
+    const { paddingTop, bottom, height } = letter.style;
+    letter.style.paddingTop = '0'; letter.style.bottom = 'auto'; letter.style.height = '0';
+    const h = letter.scrollHeight;
+    Object.assign(letter.style, { paddingTop, bottom, height });
+    return h;
+  }
+  // empty card: left-align from where the centred placeholder starts, so the caret sits right before its "W"
+  const ruler = document.createElement('canvas').getContext('2d');
+  function placeCaret(){
+    if (letter.value){ letter.style.textAlign = ''; letter.style.paddingLeft = ''; return; }
+    ruler.font = getComputedStyle(letter).font;
+    const w = ruler.measureText(letter.placeholder).width;
+    letter.style.textAlign = 'left';
+    letter.style.paddingLeft = Math.max(0, (letter.offsetWidth - w) / 2) + 'px';
+  }
+  function centerText(){
+    placeCaret();
+    const free = letter.offsetHeight - textHeight();
+    letter.style.paddingTop = Math.max(0, free / 2) + 'px';
+    return free >= -1;
+  }
+
+  // the message must fit on the card: undo any input that would overflow it
+  let lastGood = letter.value;
+  letter.addEventListener('input', () => {
+    if (!centerText()){
+      const pos = letter.selectionStart - (letter.value.length - lastGood.length);
+      letter.value = lastGood;
+      letter.setSelectionRange(pos, pos);
+      centerText();
+      flash('엽서에 더 이상 쓸 공간이 없어요');
       return;
     }
-    if (!pointer || e.pointerId !== pointer.id) return;
-    const now = performance.now();
-    if (now - pointer.t < 280 && !pointer.moved){
-      if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40){
-        zoomed() ? resetZoom() : doFlip();       // double tap: back to normal size if zoomed, else flip
-        lastTap.t = 0;
-      } else lastTap = { t:now, x:e.clientX, y:e.clientY };
-    } else if (pointer.moved && pointer.mode === 'tilt'){
-      const dx = e.clientX - pointer.sx, dy = e.clientY - pointer.sy;
-      if (Math.abs(dx) > 120 && Math.abs(dx) > Math.abs(dy)*2 && now - pointer.t < 300) doFlip(Math.sign(dx));
-      else { pos.x = S.x.t; pos.y = S.y.t; }       // dropped: stay here
+    lastGood = letter.value;
+  });
+  centerText();
+  addEventListener('resize', centerText);
+  // coming back with the browser's back button can restore the old page as it was: clear it then too
+  addEventListener('pageshow', e => { if (e.persisted && state === 'writing'){ letter.value = ''; lastGood = ''; centerText(); placeCaret(); } });
+
+  // UTF-8 safe base64url, so Korean and emoji survive the link
+  const encode = s => {
+    const bytes = new TextEncoder().encode(s);
+    let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  function cardLink(text){
+    // the card page: /card (…/card.html when testing on this computer, whose server needs the extension)
+    const url = new URL(/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? 'card.html' : 'card', location.href);
+    url.search = ''; url.hash = '';
+    url.searchParams.set('m', encode(text));
+    return url.toString();
+  }
+
+  let t;
+  function flash(msg){
+    toast.textContent = msg; toast.classList.add('show');
+    clearTimeout(t); t = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  // the archive was removed: delete whatever it kept on this device
+  try { localStorage.removeItem('xmas-card-archive'); } catch (_) {}
+
+  // ---------- Sending ----------
+  send.addEventListener('click', async () => {
+    if (state === 'busy') return;
+    if (state === 'sealed'){ newLetter(); return; }
+
+    const text = letter.value.trim();
+    if (!text){
+      holder.classList.remove('shake'); void holder.offsetWidth;
+      holder.classList.add('shake');
+      letter.focus();
+      flash('엽서에 내용을 먼저 적어주세요');
+      return;
     }
-    if (pointer.mode === 'pan') settleZoom();
-    pointer = null;
-    stopTilt();
-  }
-  addEventListener('pointerup', release);
-  addEventListener('pointercancel', release);
-  document.addEventListener('dblclick', e => e.preventDefault());
-  // iOS Safari: stop the page itself from zooming; the card handles pinch instead
-  ['gesturestart','gesturechange','gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+    // the card goes into the envelope and the flap closes first, then the share screen opens
+    await sealCard();
+    shareCard(text, cardLink(text));
+  });
 
-  // desktop: trackpad pinch / mouse wheel zooms around the cursor
-  addEventListener('wheel', e => {
-    if (!interactive) return;
-    e.preventDefault();
-    const c = centre(), z0 = S.zoom.t;
-    const z = clamp(z0 * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), MIN_ZOOM, MAX_ZOOM);
-    const mx = e.clientX - c.x, my = e.clientY - c.y, k = z / z0;
-    const [x, y] = clampPan(mx - (mx - S.px.t)*k, my - (my - S.py.t)*k, z);
-    S.zoom.t = z; S.px.t = z < 1.02 ? 0 : x; S.py.t = z < 1.02 ? 0 : y;
-  }, { passive:false });
-
-  function doFlip(dir = 1){
-    S.flip.t += 180*dir; S.flip.v += 260*dir; S.y.v -= 300;
-    if (navigator.vibrate) navigator.vibrate(12);
+  // native share sheet where the browser has one (Safari, Chrome on phones), otherwise our own Sharing link sheet
+  async function shareCard(text, url, done){
+    const data = { title: 'Merry Christmas', text: SHARE_TEXT, url };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
+      try { await navigator.share(data); done && done(); return; }
+      catch (e) { if (e.name === 'AbortError') return; }   // closed the sheet: keep writing
+    }
+    openSheet(url, done);
   }
+  const SHARE_TEXT = '크리스마스 엽서가 도착했어요 🎄';
 
-  // ---------- Gyro (optional) ----------
-  function askMotionPermission(){
-    const D = window.DeviceOrientationEvent;
-    if (D && typeof D.requestPermission === 'function') D.requestPermission().then(s => { if (s === 'granted') listenGyro(); }).catch(()=>{});
-    else if (D) listenGyro();
-  }
-  let base = null;
-  function listenGyro(){
-    addEventListener('deviceorientation', e => {
-      if (e.beta == null) return;
-      if (!base) base = { b:e.beta, g:e.gamma };
-      gyro.on = true;
-      gyro.x = Math.max(-1, Math.min(1, (e.beta - base.b)/30));
-      gyro.y = Math.max(-1, Math.min(1, (e.gamma - base.g)/30));
-      base.b += (e.beta - base.b)*0.01; base.g += (e.gamma - base.g)*0.01;
+  // ---------- KakaoTalk share ----------
+  // JavaScript key of the Kakao Developers app; https://send-my-regards.vercel.app must be registered as its Web domain.
+  // Empty: the KakaoTalk button copies the link instead.
+  const KAKAO_KEY = '';
+  const KAKAO_SDK = { src:'https://t1.kakaocdn.net/kakao_js_sdk/2.8.1/kakao.min.js',
+                      integrity:'sha384-OL+ylM/iuPLtW5U3XcvLSGhE8JzReKDank5InqlHGWPhb4140/yrBw0bg0y7+C9J' };
+  let kakaoReady = null;
+  function loadKakao(){
+    if (!KAKAO_KEY) return Promise.resolve(false);
+    return kakaoReady ||= new Promise(res => {
+      const sc = document.createElement('script');
+      Object.assign(sc, { src:KAKAO_SDK.src, integrity:KAKAO_SDK.integrity, crossOrigin:'anonymous' });
+      sc.onload = () => { try { if (!Kakao.isInitialized()) Kakao.init(KAKAO_KEY); res(true); } catch (_) { res(false); } };
+      sc.onerror = () => { kakaoReady = null; res(false); };
+      document.head.appendChild(sc);
     });
   }
-
-  // ---------- Render loop ----------
-  let last = performance.now();
-  const step = (s, dt) => { const a = -s.stiff*(s.x - s.t) - s.damp*s.v; s.v += a*dt; s.x += s.v*dt; };
-  let lastTf = '', lastBack = null;
-  const keepF = $('keepFront'), keepB = $('keepBack');
-  function frame(now){
-    const dt = Math.min(0.032, (now - last)/1000); last = now;
-    for (let i = 0; i < 2; i++) Object.values(S).forEach(s => step(s, dt/2));
-    if (interactive){
-      const t = now/1000;
-      // idle float fades in over ~1.4s after the card lands (smoothstep), so nothing jumps
-      const u = Math.min(1, (now - interactiveAt) / 1400), fade = u*u*(3 - 2*u);
-      const zoomedNow = S.zoom.t > 1.02 || pinch;
-      S.rz.t = zoomedNow ? 0 : BASE_TILT * (pointer ? 0.4 : 1);   // straighten for reading when zoomed
-      S.idle.t = (pointer || zoomedNow) ? 0 : 1;
-      const idle = S.idle.x * fade;
-      const fx = idle*Math.sin(t*1.1)*2 + (gyro.on ? gyro.x*-10 : 0);
-      const fy = idle*Math.sin(t*0.8 + 1)*2.6 + (gyro.on ? gyro.y*12 : 0);
-      const fz = idle*Math.sin(t*0.9)*4;
-      const rx = S.rx.x + fx, ry = S.ry.x + fy;
-      const lift = Math.abs(Math.sin(S.flip.x*Math.PI/180))*60;
-      const rz = S.rz.x;
-      const settled = zoomedNow && !pinch && !pointer && Math.abs(S.zoom.v) < .02 && Math.abs(S.px.v) + Math.abs(S.py.v) < .5;
-      card.classList.toggle('sharp', settled);
-      const tf =
-        `translate3d(${S.x.x + S.px.x}px, ${S.y.x + fz + S.py.x}px, ${lift}px) scale(${S.zoom.x}) rotateZ(${rz}deg) rotateX(${rx}deg) rotateY(${S.flip.x + ry}deg)`;
-      if (tf !== lastTf){ card.style.transform = tf; lastTf = tf; }
-      // only the side facing you takes the long press, so the menu saves what you see
-      const back = Math.cos(S.flip.x * Math.PI / 180) < 0;
-      if (back !== lastBack){ keepF.style.pointerEvents = back ? 'none' : 'auto'; keepB.style.pointerEvents = back ? 'auto' : 'none'; lastBack = back; }
-      cardShadow.style.transform =
-        `translate(${S.x.x + S.px.x - ry*.9}px, ${S.y.x + S.py.x + 18*S.zoom.x + rx*.6 + lift*.3}px) rotate(${rz}deg) scale(${S.zoom.x*(1 - lift/600)})`;
-      const g = Math.max(S.glare.x, gyro.on ? 0.3 : 0.15);
-      glares.forEach(el => el.style.setProperty('--go', g.toFixed(3)));
-      if (!pointer) setGlare(50 + ry*2, 30 - rx*2);
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-
-  // ---------- Sharp card: 2× images (from card.ai, 3600px) swap in once the card is out ----------
-  const faceImgs = { front: document.querySelector('.face.front img'), back: document.querySelector('.face.back img') };
-  const HIRES = { front:'front@2x.jpg', back:'back@2x.jpg' };
-  const hiResReady = {};
-  function loadHiRes(){
-    Object.entries(HIRES).forEach(([k, src]) => {
-      if (hiResReady[k]) return;
-      hiResReady[k] = new Promise(res => {
-        const im = new Image();
-        im.onload = async () => { try { await im.decode(); } catch (_) {} faceImgs[k].src = src; res(im); };
-        im.onerror = () => res(null);
-        im.src = src;
+  async function shareKakao(url, text = SHARE_TEXT){
+    if (await loadKakao()){
+      const link = { mobileWebUrl:url, webUrl:url };
+      Kakao.Share.sendDefault({
+        objectType:'feed',
+        content:{ title:'Merry Christmas', description:text,
+                  imageUrl:new URL('og-envelope.jpg', location.href).href, imageWidth:1600, imageHeight:800, link },
+        buttons:[{ title: text === SHARE_TEXT ? '엽서 열어보기' : '엽서 쓰러 가기', link }],
       });
-    });
-  }
-
-  // greedy word wrap; a word longer than the line breaks anywhere (like overflow-wrap:anywhere)
-  function wrapLines(ctx, text, maxW){
-    const out = [], fits = t => ctx.measureText(t).width <= maxW;
-    text.split('\n').forEach(par => {
-      let line = '';
-      par.split(/(\s+)/).filter(Boolean).forEach(tok => {
-        if (fits(line + tok)){ line += tok; return; }
-        if (/^\s+$/.test(tok)){ out.push(line.trimEnd()); line = ''; return; }
-        if (line.trim()){ out.push(line.trimEnd()); line = ''; }
-        for (const ch of tok){
-          if (line && !fits(line + ch)){ out.push(line); line = ''; }
-          line += ch;
-        }
-      });
-      out.push(line.trimEnd());
-    });
-    return out;
-  }
-
-  async function renderPostcard(back){
-    loadHiRes();
-    const im = await hiResReady[back ? 'back' : 'front'];
-    const src = im || faceImgs[back ? 'back' : 'front'];
-    const W = src.naturalWidth, H = src.naturalHeight;
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.filter = getComputedStyle(faceImgs[back ? 'back' : 'front']).filter || 'none';   // same paper tone as on screen
-    ctx.drawImage(src, 0, 0, W, H);
-    ctx.filter = 'none';
-    const text = $('message').textContent;
-    if (back && text){
-      // same box and type as the .message overlay: 13% sides, 21% top, 18% bottom, 14/611 of the width, line-height 1.45
-      const size = W * 14 / 611, lh = size * 1.45;
-      const font = `${size}px "Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif`;
-      try { await document.fonts.load(font, text); } catch (_) {}
-      ctx.font = font; ctx.fillStyle = '#4d4446'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      const bx = W * .13, bw = W * .74, by = H * .21, bh = H * .61;
-      const lines = wrapLines(ctx, text, bw);
-      let y = by + (bh - lines.length * lh) / 2 + lh / 2;
-      lines.forEach(l => { ctx.fillText(l, bx + bw / 2, y); y += lh; });
+      return true;
     }
-    return new Promise(res => c.toBlob(res, 'image/jpeg', .92));
+    if (await copy(url)){ flash('링크를 복사했어요. 카카오톡 대화방에 붙여넣어 주세요'); return true; }
+    return false;
   }
 
-  // fill the invisible save images: front = the 3600px art, back = art + the letter drawn in
-  let keepUrl = null;
-  async function prepareKeep(){
-    $('keepFront').src = HIRES.front;
-    $('keepBack').src = HIRES.back;
-    if (!$('message').textContent) return;
-    const blob = await renderPostcard(true);
-    if (!blob) return;
-    if (keepUrl) URL.revokeObjectURL(keepUrl);
-    keepUrl = URL.createObjectURL(blob);
-    $('keepBack').src = keepUrl;
+  const sheet = $('sheet'), sheetBg = $('sheetBg');
+  $('toNative').hidden = !navigator.share;
+  let sheetUrl = '', sheetDone = null, sheetText = SHARE_TEXT;
+  function openSheet(url, done, text = SHARE_TEXT){
+    sheetUrl = url; sheetDone = done; sheetText = text;
+    loadKakao();
+    $('sheetUrl').textContent = url.replace(/^https?:\/\//, '');
+    sheet.classList.add('open'); sheetBg.classList.add('open');
+    sheet.setAttribute('aria-hidden', 'false');
+  }
+  function closeSheet(){
+    sheet.classList.remove('open'); sheetBg.classList.remove('open');
+    sheet.setAttribute('aria-hidden', 'true');
+  }
+  sheetBg.addEventListener('click', closeSheet);
+  $('sheetCancel').addEventListener('click', closeSheet);
+
+  sheet.addEventListener('click', async e => {
+    const b = e.target.closest('[data-to]'); if (!b) return;
+    const to = b.dataset.to, u = encodeURIComponent(sheetUrl), msg = encodeURIComponent(sheetText + '\n' + sheetUrl);
+    if (to === 'open'){ window.open(sheetUrl, '_blank'); return; }      // just a look, not sent
+    if (to === 'native'){                                                 // the phone's own share sheet
+      try { await navigator.share({ title:'Merry Christmas', text:sheetText, url:sheetUrl }); }
+      catch (e) { if (e.name === 'AbortError') return; }
+    } else if (to === 'kakao'){
+      if (!(await shareKakao(sheetUrl, sheetText))) return;
+    } else if (to === 'copy'){
+      if (!(await copy(sheetUrl))) return;
+    } else {
+      const href = {
+        sms: `sms:?&body=${msg}`,
+        mail: `mailto:?subject=${encodeURIComponent('Merry Christmas')}&body=${msg}`,
+        line: `https://social-plugins.line.me/lineit/share?url=${u}`,
+        x: `https://twitter.com/intent/tweet?text=${encodeURIComponent(sheetText)}&url=${u}`,
+        facebook: `https://www.facebook.com/sharer/sharer.php?u=${u}`,
+      }[to];
+      if (to === 'sms' || to === 'mail') location.href = href; else window.open(href, '_blank');
+    }
+    closeSheet();
+    const done = sheetDone; sheetDone = null;
+    if (done) setTimeout(done, 350);
+  });
+
+  async function copy(url){
+    try { await navigator.clipboard.writeText(url); flash('공유 링크를 복사했어요'); return true; }
+    catch (_) { return prompt('이 링크를 복사해서 보내주세요', url) !== null; }
   }
 
-  // ---------- Small pearls (where the stars used to be) ----------
-  const pearlPos = [
-    [12,14],[84,9],[70,24],[8,46],[93,52],
-    [18,80],[47,90],[80,86],[34,6],
-    [55,16],[25,32],[90,70],[6,66],[64,95],[9,92]
-  ];
-  const PEARL = 6.5;   // one medium size for every pearl
-  $('pearls').innerHTML = pearlPos.map(([x,y]) =>
-    `<i class="pearl" style="left:${x}%;top:${y}%;--s:${PEARL}px"></i>`).join('');
+  // ---------- Share this page (top right): the writer page itself, through the phone's share sheet ----------
+  const PAGE_TEXT = '크리스마스 엽서를 써서 보내보세요 🎄';
+  $('sharePage').addEventListener('click', async () => {
+    const url = new URL('./', location.href).href;            // the main address = the writing page, without any extras
+    const data = { title:'Merry Christmas', text:PAGE_TEXT, url };
+    if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
+      try { await navigator.share(data); return; }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    openSheet(url, null, PAGE_TEXT);
+  });
+
+  // Home: the card goes into the envelope, which settles in the middle with Send My Regards on it
+  $('home').addEventListener('click', () => {
+    if (state !== 'writing') return;          // already sealed (or moving)
+    closeSheet();
+    sealCard();
+  });
 })();
 </script>
 </body>
