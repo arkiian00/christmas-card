@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-4">
+<meta name="build" content="2026-12-22-5">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -33,10 +33,23 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Write a Christmas Card</title>
+<title>Send My Regards</title>
+<meta name="description" content="엽서를 작성하여 마음을 전하세요">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Merry Christmas">
-<meta property="og:description" content="크리스마스 엽서를 써서 보내보세요 🎄">
+<meta property="og:site_name" content="Send My Regards">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="Send My Regards">
+<meta property="og:description" content="엽서를 작성하여 마음을 전하세요">
+<meta name="twitter:title" content="Send My Regards">
+<meta name="twitter:description" content="엽서를 작성하여 마음을 전하세요">
+<script>
+  // Korean for Korean readers, the English line for everyone else
+  window.IS_KO = /^ko\b/i.test(navigator.language || '');
+  if (!window.IS_KO){
+    document.documentElement.lang = 'en';
+    document.querySelector('meta[name=description]').content = 'Write a postcard and send your warmest regards.';
+  }
+</script>
 <meta property="og:image" content="https://send-my-regards.vercel.app/og-envelope.jpg">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="800">
@@ -737,10 +750,10 @@
   }
 
   // ---------- Share this page (top right): the writer page itself, through the phone's share sheet ----------
-  const PAGE_TEXT = '크리스마스 엽서를 써서 보내보세요 🎄';
+  const PAGE_TEXT = window.IS_KO ? '엽서를 작성하여 마음을 전하세요' : 'Write a postcard and send your warmest regards.';
   $('sharePage').addEventListener('click', async () => {
     const url = new URL('./', location.href).href;            // the main address = the writing page, without any extras
-    const data = { title:'Merry Christmas', text:PAGE_TEXT, url };
+    const data = { title:'Send My Regards', text:PAGE_TEXT, url };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
       try { await navigator.share(data); return; }
       catch (e) { if (e.name === 'AbortError') return; }
