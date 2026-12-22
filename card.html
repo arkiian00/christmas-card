@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-22-17">
+<meta name="build" content="2026-12-22-19">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -363,8 +363,8 @@
 (() => {
   const $ = id => document.getElementById(id);
 
-  // letter size picked by the sender: ?s=m (17) or ?s=l (20); none = 14
-  const LETTER_SIZE = { m:17, l:20 }[new URLSearchParams(location.search).get('s')] || 14;
+  // letter size picked by the sender: ?s=l (20) or ?s=xl (26); none = 14; m (17) is in cards sent before
+  const LETTER_SIZE = { m:17, l:20, xl:26 }[new URLSearchParams(location.search).get('s')] || 14;
   $('message').style.setProperty('--fs', LETTER_SIZE);
 
   // letter written on the writing page (index.html) arrives as ?m=<base64url UTF-8>

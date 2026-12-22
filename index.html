@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-18">
+<meta name="build" content="2026-12-22-19">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -129,7 +129,7 @@
     width:auto; height:auto;
     border:0; outline:0; resize:none; background:transparent;
     font-family:var(--serif); color:var(--ink);
-    font-size:calc(var(--fs, 14) / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 / 17 / 20, picked above the keyboard */
+    font-size:calc(var(--fs, 14) / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 / 20 / 26, picked above the keyboard */
     overflow:hidden; caret-color:var(--ink);
   }
   .letter::placeholder{color:var(--placeholder); opacity:1}
@@ -140,17 +140,17 @@
     touch-action:manipulation; user-select:none; -webkit-user-select:none;
   }
   .sizes.show{visibility:visible}
-  /* the colours Send has on the black page, as solid ones, so they look the same over the pale envelope:
-     picked = Send ready to press, the others = Send before it is enabled (55%) */
+  /* Send's greys, multiplied onto the envelope (backdrop × grey = brightness), so its paper shows through;
+     letters and strokes stay plain. Picked = Send ready to press (#808080), others = Send at 55% (#464646) */
   .sizes button{
     position:relative; height:32px; padding:0 14px; border-radius:10px; border:1px solid #8c8c8c;
-    background:#464646; color:#8c8c8c; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
+    background:transparent; -webkit-backdrop-filter:brightness(.275); backdrop-filter:brightness(.275); color:#8c8c8c; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
   }
   .sizes button[data-size="14"]{font-size:12px}
-  .sizes button[data-size="17"]{font-size:14px}
-  .sizes button[data-size="20"]{font-size:16px}
-  .sizes button[aria-pressed="true"]{background:#808080; border-color:#fff; color:#fff}
-  .sizes button.peeling{background:transparent; border-color:transparent; color:transparent}
+  .sizes button[data-size="20"]{font-size:14px}
+  .sizes button[data-size="26"]{font-size:16px}
+  .sizes button[aria-pressed="true"]{-webkit-backdrop-filter:brightness(.5); backdrop-filter:brightness(.5); border-color:#fff; color:#fff}
+  .sizes button.peeling{-webkit-backdrop-filter:none; backdrop-filter:none; border-color:transparent; color:transparent}
   .sizes button:focus-visible{outline:2px solid #fff; outline-offset:2px}
   body.sizing .copyright{visibility:hidden}            /* the picker sits where the line would be */
   /* messages stay above the picker, not behind the keyboard; dark, since they lie over the white card */
@@ -343,8 +343,8 @@
 </div>
 <div class="sizes" id="sizes" role="group" aria-label="글자 크기">
   <button type="button" data-size="14" aria-pressed="true">Small</button>
-  <button type="button" data-size="17" aria-pressed="false">Medium</button>
-  <button type="button" data-size="20" aria-pressed="false">Large</button>
+  <button type="button" data-size="20" aria-pressed="false">Medium</button>
+  <button type="button" data-size="26" aria-pressed="false">Large</button>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div class="copyright">Copyright © arki_ian_0</div>
@@ -858,17 +858,17 @@
     send.disabled = false; deckBusy = false;
   }
 
-  // Swipe up on the writing card: it turns back to its front and the stack opens again to pick another card.
+  // Swipe left or right on the writing screen: the card turns (the way of the swipe) back to its front and the stack opens again to pick another card.
   // What was written stays and goes onto the newly picked card. Send peels off in place and sticks back as Select.
-  async function backToDeck(){
+  async function backToDeck(dir = 1){
     if (state !== 'writing') return;
     state = 'busy'; letter.blur(); letter.readOnly = true; send.disabled = true;
     const g = geo();
     const tape = tapeMove(g.btnY, g.btnY, () => { send.textContent = 'Select'; });
     card.classList.add('turning');
-    await run(card, [{ transform:'rotateY(0deg)' }, { transform:'rotateY(180deg)' }],
+    await run(card, [{ transform:'rotateY(0deg)' }, { transform:`rotateY(${180 * dir}deg)` }],
       { duration:800, easing:'cubic-bezier(.45,.05,.25,1)' });
-    settle(card);
+    settle(card); card.style.transform = 'rotateY(180deg)';
     await Promise.all([openDeck(), tape]);
     settle(send);
     send.textContent = 'Select';
@@ -877,6 +877,7 @@
     let start = null;
     const begin = (x, y, target) => {
       if (state !== 'writing' || target.closest('button, .sheet, .sizes')) { start = null; return; }
+      if (x < 20 || x > innerWidth - 20) { start = null; return; }      // the phone's own back swipe from the screen edge
       start = { x, y, t:performance.now() };
     };
     const end = (x, y) => {
@@ -884,7 +885,7 @@
       const dx = x - start.x, dy = y - start.y, dt = performance.now() - start.t;
       start = null;
       if (letter.selectionStart !== letter.selectionEnd) return;        // that was selecting text, not a swipe
-      if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5 && dt < 800) backToDeck();
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 800) backToDeck(Math.sign(dx));
     };
     // touch events still arrive when the page itself takes the gesture (pointer events would be cancelled then)
     addEventListener('touchstart', e => { const t = e.touches[0]; if (e.touches.length === 1) begin(t.clientX, t.clientY, e.target); else start = null; }, { passive:true });
@@ -940,9 +941,10 @@
   centerText();
   addEventListener('resize', centerText);
 
-  // ---------- Letter size (small 14 / medium 17 / large 20, Figma units) ----------
+  // ---------- Letter size (small 14 / medium 20 / large 26, Figma units) ----------
   // A row of small buttons right above the keyboard, there only while writing.
-  const SIZE_KEY = { 17:'m', 20:'l' };      // how the size travels in the card link (none: small)
+  // how the size travels in the card link (none: small). 'm' was 17 in cards sent before; 20 was, and stays, 'l'
+  const SIZE_KEY = { 20:'l', 26:'xl' };
   const sizes = $('sizes'), vv = window.visualViewport;
   let size = 14;
   function setSize(n){
@@ -986,7 +988,9 @@
       }
       b.classList.remove('peeling');                        // read the look it has when stuck (it may just have been picked)
       const c = getComputedStyle(b);
-      Object.assign(front.style, { background:c.backgroundColor, border:`1px solid ${c.borderTopColor}`, borderRadius:c.borderTopLeftRadius, color:c.color });
+      Object.assign(front.style, { border:`1px solid ${c.borderTopColor}`, borderRadius:c.borderTopLeftRadius, color:c.color });
+      const multiply = c.backdropFilter || c.webkitBackdropFilter;
+      front.style.webkitBackdropFilter = multiply; front.style.backdropFilter = multiply;
       const radius = parseFloat(c.borderTopLeftRadius) || 0;
       b.classList.add('peeling');
       drawSticker(front, back, b.offsetWidth, b.offsetHeight, u, radius, 7);
