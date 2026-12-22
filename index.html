@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-16">
+<meta name="build" content="2026-12-22-17">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -129,10 +129,31 @@
     width:auto; height:auto;
     border:0; outline:0; resize:none; background:transparent;
     font-family:var(--serif); color:var(--ink);
-    font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 */
+    font-size:calc(var(--fs, 14) / 611 * 100cqw); line-height:1.45; text-align:center;   /* Figma: 14 / 17 / 20, picked above the keyboard */
     overflow:hidden; caret-color:var(--ink);
   }
   .letter::placeholder{color:var(--placeholder); opacity:1}
+
+  /* letter size: small / medium / large, just above the keyboard while writing */
+  .sizes{
+    position:fixed; left:50%; top:0; z-index:26; display:flex; gap:6px;
+    opacity:0; visibility:hidden; transition:opacity .18s ease, visibility .18s;
+    touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  }
+  .sizes.show{opacity:1; visibility:visible}
+  .sizes button{
+    height:32px; padding:0 14px; border-radius:16px; border:1px solid rgba(255,255,255,.55);
+    background:rgba(0,0,0,.45); color:#fff; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
+    transition:background .18s ease, color .18s ease;
+  }
+  .sizes button[data-size="14"]{font-size:12px}
+  .sizes button[data-size="17"]{font-size:14px}
+  .sizes button[data-size="20"]{font-size:16px}
+  .sizes button[aria-pressed="true"]{background:#fff; border-color:#fff; color:#111}
+  .sizes button:focus-visible{outline:2px solid #fff; outline-offset:2px}
+  body.sizing .copyright{visibility:hidden}            /* the picker sits where the line would be */
+  /* messages stay above the picker, not behind the keyboard; dark, since they lie over the white card */
+  body.sizing .toast{bottom:auto; top:var(--toastTop); white-space:nowrap; background:rgba(30,30,30,.86)}
 
   .send{
     width:calc(610 * var(--u)); margin-left:calc(610 * var(--u) / -2);
@@ -318,6 +339,11 @@
     <button type="button" data-to="open"><i><svg viewBox="0 0 24 24" fill="none" stroke="#ece5d4" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></i>미리보기</button>
   </div>
   <button type="button" class="cancel" id="sheetCancel">취소</button>
+</div>
+<div class="sizes" id="sizes" role="group" aria-label="글자 크기">
+  <button type="button" data-size="14" aria-pressed="true">Small</button>
+  <button type="button" data-size="17" aria-pressed="false">Medium</button>
+  <button type="button" data-size="20" aria-pressed="false">Large</button>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div class="copyright">Copyright © arki_ian_0</div>
@@ -847,7 +873,7 @@
   {
     let start = null;
     const begin = (x, y, target) => {
-      if (state !== 'writing' || target.closest('button, .sheet')) { start = null; return; }
+      if (state !== 'writing' || target.closest('button, .sheet, .sizes')) { start = null; return; }
       start = { x, y, t:performance.now() };
     };
     const end = (x, y) => {
@@ -910,6 +936,51 @@
   });
   centerText();
   addEventListener('resize', centerText);
+
+  // ---------- Letter size (small 14 / medium 17 / large 20, Figma units) ----------
+  // A row of small buttons right above the keyboard, there only while writing.
+  const SIZE_KEY = { 17:'m', 20:'l' };      // how the size travels in the card link (none: small)
+  const sizes = $('sizes'), vv = window.visualViewport;
+  let size = 14;
+  function setSize(n){
+    if (n === size) return;
+    const before = size;
+    const use = v => { size = v; letter.style.setProperty('--fs', v); return centerText(); };
+    if (!use(n) && n > before){              // the letter would run off the card: keep the size it had
+      use(before);
+      flash('글이 길어서 이 크기로는 다 들어가지 않아요');
+      return;
+    }
+    sizes.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === size)));
+  }
+  // keep the focus in the letter, so the keyboard stays open while picking
+  ['pointerdown', 'mousedown'].forEach(ev => sizes.addEventListener(ev, e => e.preventDefault()));
+  sizes.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSize(+b.dataset.size); });
+
+  // The keyboard is open when the visible part of the page got much shorter than it has been at this width.
+  // (Some browsers shrink the page for it, some only the visible part: this covers both.)
+  let fullH = 0, fullW = 0;
+  function placeSizes(){
+    const h = vv ? vv.height : innerHeight, off = vv ? vv.offsetTop : 0;
+    if (fullW !== innerWidth){ fullW = innerWidth; fullH = 0; }
+    fullH = Math.max(fullH, h);
+    const writing = document.activeElement === letter && !letter.readOnly;
+    const keyboard = fullH - h > 120;
+    const desktop = matchMedia('(hover:hover) and (pointer:fine)').matches;   // no on-screen keyboard: sits above Send
+    const show = writing && (keyboard || desktop);
+    sizes.classList.toggle('show', show); document.body.classList.toggle('sizing', show);
+    if (!show) return;
+    const bottom = keyboard ? off + h : send.getBoundingClientRect().top;
+    const top = Math.round(bottom - sizes.offsetHeight - 8);
+    sizes.style.transform = `translate(-50%, ${top}px)`;
+    document.body.style.setProperty('--toastTop', `${top - 48}px`);
+  }
+  letter.addEventListener('focus', placeSizes);
+  letter.addEventListener('blur', placeSizes);
+  addEventListener('resize', () => { placeSizes(); setTimeout(placeSizes, 160); });   // again once the card has been laid out anew
+  if (vv){ vv.addEventListener('resize', placeSizes); vv.addEventListener('scroll', placeSizes); }
+  placeSizes();
+
   // coming back with the browser's back button can restore the old page as it was: clear it then too
   addEventListener('pageshow', e => { if (e.persisted && state === 'writing'){ letter.value = ''; lastGood = ''; centerText(); placeCaret(); } });
 
@@ -925,6 +996,7 @@
     url.search = ''; url.hash = '';
     url.searchParams.set('m', encode(text));
     if (theme !== 'christmas') url.searchParams.set('t', theme);   // which postcard (none: the Christmas card)
+    if (SIZE_KEY[size]) url.searchParams.set('s', SIZE_KEY[size]);  // letter size (none: small)
     return url.toString();
   }
 

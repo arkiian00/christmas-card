@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-22-16">
+<meta name="build" content="2026-12-22-17">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -131,7 +131,7 @@
   .message{
     position:absolute; left:13%; right:13%; top:21%; bottom:18%;
     font-family:"Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif;
-    color:#4d4446; font-size:calc(14 / 611 * 100cqw); line-height:1.45; text-align:center;
+    color:#4d4446; font-size:calc(var(--fs, 14) / 611 * 100cqw); line-height:1.45; text-align:center;
     white-space:pre-wrap; overflow-wrap:anywhere; overflow:hidden; pointer-events:none;
     display:flex; flex-direction:column; justify-content:center;   /* grows from the middle, like on the writing page */
   }
@@ -362,6 +362,10 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+
+  // letter size picked by the sender: ?s=m (17) or ?s=l (20); none = 14
+  const LETTER_SIZE = { m:17, l:20 }[new URLSearchParams(location.search).get('s')] || 14;
+  $('message').style.setProperty('--fs', LETTER_SIZE);
 
   // letter written on the writing page (index.html) arrives as ?m=<base64url UTF-8>
   try {
@@ -815,8 +819,8 @@
     ctx.filter = 'none';
     const text = $('message').textContent;
     if (back && text){
-      // same box and type as the .message overlay: 13% sides, 21% top, 18% bottom, 14/611 of the width, line-height 1.45
-      const size = W * 14 / 611, lh = size * 1.45;
+      // same box and type as the .message overlay: 13% sides, 21% top, 18% bottom, LETTER_SIZE/611 of the width, line-height 1.45
+      const size = W * LETTER_SIZE / 611, lh = size * 1.45;
       const font = `${size}px "Zen Hangul", "Times Newer Roman", "Times New Roman", Times, serif`;
       try { await document.fonts.load(font, text); } catch (_) {}
       ctx.font = font; ctx.fillStyle = '#4d4446'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
