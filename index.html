@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-17">
+<meta name="build" content="2026-12-22-18">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -136,20 +136,21 @@
 
   /* letter size: small / medium / large, just above the keyboard while writing */
   .sizes{
-    position:fixed; left:50%; top:0; z-index:26; display:flex; gap:6px;
-    opacity:0; visibility:hidden; transition:opacity .18s ease, visibility .18s;
+    position:fixed; left:50%; top:0; z-index:26; display:flex; gap:6px; visibility:hidden;
     touch-action:manipulation; user-select:none; -webkit-user-select:none;
   }
-  .sizes.show{opacity:1; visibility:visible}
+  .sizes.show{visibility:visible}
+  /* the colours Send has on the black page, as solid ones, so they look the same over the pale envelope:
+     picked = Send ready to press, the others = Send before it is enabled (55%) */
   .sizes button{
-    height:32px; padding:0 14px; border-radius:16px; border:1px solid rgba(255,255,255,.55);
-    background:rgba(0,0,0,.45); color:#fff; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
-    transition:background .18s ease, color .18s ease;
+    position:relative; height:32px; padding:0 14px; border-radius:10px; border:1px solid #8c8c8c;
+    background:#464646; color:#8c8c8c; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
   }
   .sizes button[data-size="14"]{font-size:12px}
   .sizes button[data-size="17"]{font-size:14px}
   .sizes button[data-size="20"]{font-size:16px}
-  .sizes button[aria-pressed="true"]{background:#fff; border-color:#fff; color:#111}
+  .sizes button[aria-pressed="true"]{background:#808080; border-color:#fff; color:#fff}
+  .sizes button.peeling{background:transparent; border-color:transparent; color:transparent}
   .sizes button:focus-visible{outline:2px solid #fff; outline-offset:2px}
   body.sizing .copyright{visibility:hidden}            /* the picker sits where the line would be */
   /* messages stay above the picker, not behind the keyboard; dark, since they lie over the white card */
@@ -507,14 +508,31 @@
     return { background:c.backgroundColor, border:`${c.borderTopWidth} solid ${c.borderTopColor}`, radius:c.borderTopLeftRadius,
              color:c.color, textShadow:c.textShadow, font:c.font, label:labelOf() };
   }
+  // one smooth curve: the backing's left edge moves the whole time, the fold (where the sticker shows)
+  // follows a little later, so the backing first grows from the right end, then slides left — no stop between
+  const easeS = t => -(Math.cos(Math.PI * t) - 1) / 2;
+  const mkSpan = c => { const el = document.createElement('span'); el.className = c; return el; };
+  function drawSticker(front, back, W, H, u, radius, curlW){
+    const left = W * (1 - easeS(u));
+    const v = Math.max(0, (u - .28) / .72), f = W * (1 - easeS(v));
+    const curl = curlW * Math.sin(Math.PI * Math.min(1, v));   // the backing's curl lying over the sticker
+    const right = u >= 1 ? left : Math.min(W, f + curl);
+    front.style.clipPath = f < W - .5 ? `inset(0 0 0 ${Math.max(0, f)}px)` : 'inset(0 0 0 100%)';
+    const w = Math.max(0, right - left);
+    back.style.display = w > .5 ? '' : 'none';
+    back.style.left = left + 'px';
+    back.style.width = w + 'px';
+    // the curled end is rounder than the sticker's own corners
+    const curlR = Math.min(H * .5, w / 2), r = Math.min(radius, w / 2);
+    back.style.borderRadius = `${r}px ${curlR}px ${curlR}px ${r}px`;
+  }
   // landWhen (optional promise): the sticker stays gone until it resolves, then sticks at the new place.
   // It may resolve with { toY, after } to land somewhere else / as something else than planned.
   function tapeMove(fromY, toY, after, landWhen){
     return new Promise(done => {
       send.style.transition = 'none';
       send.classList.remove('peeling');
-      const mk = c => { const el = document.createElement('span'); el.className = c; return el; };
-      const front = mk('peel-front'), back = mk('peel-back');
+      const front = mkSpan('peel-front'), back = mkSpan('peel-back');
       let radius = '0px';
       const dress = l => {
         Object.assign(front.style, { background:l.background, border:l.border, borderRadius:l.radius, color:l.color, textShadow:l.textShadow, font:l.font });
@@ -526,23 +544,8 @@
       send.append(front, back);
 
       const W = send.offsetWidth + 2, H = send.offsetHeight + 2;   // the layers sit at inset:-1px
-      const G = W * .42;                                           // full width of the backing
-      // one smooth curve: the backing's left edge moves the whole time, the fold (where the sticker shows)
-      // follows a little later, so the backing first grows from the right end, then slides left — no stop between
-      const easeS = t => -(Math.cos(Math.PI * t) - 1) / 2;
       function stick(u, y){
-        const left = W * (1 - easeS(u));
-        const v = Math.max(0, (u - .28) / .72), f = W * (1 - easeS(v));
-        const curl = 14 * Math.sin(Math.PI * Math.min(1, v));      // the backing's curl lying over the sticker
-        const right = u >= 1 ? left : Math.min(W, f + curl);
-        front.style.clipPath = f < W - .5 ? `inset(0 0 0 ${Math.max(0, f)}px)` : 'inset(0 0 0 100%)';
-        const w = Math.max(0, right - left);
-        back.style.display = w > .5 ? '' : 'none';
-        back.style.left = left + 'px';
-        back.style.width = w + 'px';
-        // the curled end is rounder than the sticker's own corners
-        const curlR = Math.min(H * .5, w / 2), r = Math.min(parseFloat(radius) || 0, w / 2);
-        back.style.borderRadius = `${r}px ${curlR}px ${curlR}px ${r}px`;
+        drawSticker(front, back, W, H, u, parseFloat(radius) || 0, 14);
         send.style.transform = `translateY(${y}px)`;
       }
       const T_OUT = 640, T_GAP = 120, T_IN = 900, start = performance.now();
@@ -953,6 +956,42 @@
     }
     sizes.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === size)));
   }
+  // The buttons stick on one after another, the way Send does, and peel off again (faster) when the keyboard goes.
+  // stuck = how far along that is, in ms; it simply turns round if the keyboard comes or goes midway.
+  const S_WAIT = 160, S_EACH = 700, S_STEP = 110, S_ALL = S_WAIT + S_EACH + S_STEP * 2;   // S_WAIT: the card settles first
+  let stuck = 0, wanted = false, ticking = false, lastTick = 0;
+  function stickSizes(on){
+    wanted = on;
+    sizes.style.pointerEvents = on ? '' : 'none';
+    if (on && stuck <= 0) sizes.classList.add('show');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) stuck = on ? S_ALL : 0;
+    if (!ticking){ ticking = true; lastTick = performance.now(); drawSizes(); requestAnimationFrame(tickSizes); }
+  }
+  function tickSizes(now){
+    const dt = Math.max(0, Math.min(50, now - lastTick)); lastTick = now;
+    stuck = Math.max(0, Math.min(S_ALL, stuck + (wanted ? dt : -dt * 2.2)));
+    drawSizes();
+    if (stuck === (wanted ? S_ALL : 0)){ ticking = false; if (!wanted) sizes.classList.remove('show'); return; }
+    requestAnimationFrame(tickSizes);
+  }
+  function drawSizes(){
+    sizes.querySelectorAll('button').forEach((b, i) => {
+      const u = Math.max(0, Math.min(1, (stuck - S_WAIT - i * S_STEP) / S_EACH));
+      let front = b.querySelector('.peel-front'), back = b.querySelector('.peel-back');
+      if (u >= 1){ if (front){ front.remove(); back.remove(); b.classList.remove('peeling'); } return; }
+      if (!front){
+        front = mkSpan('peel-front'); back = mkSpan('peel-back');
+        front.textContent = b.textContent; front.setAttribute('aria-hidden', 'true');
+        b.append(front, back);
+      }
+      b.classList.remove('peeling');                        // read the look it has when stuck (it may just have been picked)
+      const c = getComputedStyle(b);
+      Object.assign(front.style, { background:c.backgroundColor, border:`1px solid ${c.borderTopColor}`, borderRadius:c.borderTopLeftRadius, color:c.color });
+      const radius = parseFloat(c.borderTopLeftRadius) || 0;
+      b.classList.add('peeling');
+      drawSticker(front, back, b.offsetWidth, b.offsetHeight, u, radius, 7);
+    });
+  }
   // keep the focus in the letter, so the keyboard stays open while picking
   ['pointerdown', 'mousedown'].forEach(ev => sizes.addEventListener(ev, e => e.preventDefault()));
   sizes.addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSize(+b.dataset.size); });
@@ -968,7 +1007,8 @@
     const keyboard = fullH - h > 120;
     const desktop = matchMedia('(hover:hover) and (pointer:fine)').matches;   // no on-screen keyboard: sits above Send
     const show = writing && (keyboard || desktop);
-    sizes.classList.toggle('show', show); document.body.classList.toggle('sizing', show);
+    if (show !== wanted) stickSizes(show);
+    document.body.classList.toggle('sizing', show);
     if (!show) return;
     const bottom = keyboard ? off + h : send.getBoundingClientRect().top;
     const top = Math.round(bottom - sizes.offsetHeight - 8);
