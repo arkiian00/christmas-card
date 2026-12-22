@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-22-19">
+<meta name="build" content="2026-12-22-20">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -134,23 +134,23 @@
   }
   .letter::placeholder{color:var(--placeholder); opacity:1}
 
-  /* letter size: small / medium / large, just above the keyboard while writing */
+  /* letter size: small / medium / large, just under the card while writing */
   .sizes{
     position:fixed; left:50%; top:0; z-index:26; display:flex; gap:6px; visibility:hidden;
     touch-action:manipulation; user-select:none; -webkit-user-select:none;
   }
   .sizes.show{visibility:visible}
-  /* Send's greys, multiplied onto the envelope (backdrop × grey = brightness), so its paper shows through;
-     letters and strokes stay plain. Picked = Send ready to press (#808080), others = Send at 55% (#464646) */
+  /* Send's white, as on the envelope (white letters, soft shadow): picked = 70%, others = button 40%, letters 60% */
   .sizes button{
-    position:relative; height:32px; padding:0 14px; border-radius:10px; border:1px solid #8c8c8c;
-    background:transparent; -webkit-backdrop-filter:brightness(.275); backdrop-filter:brightness(.275); color:#8c8c8c; font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
+    position:relative; height:32px; padding:0 14px; border-radius:10px; border:1px solid rgba(255,255,255,.4);
+    background:rgba(255,255,255,.4); color:rgba(255,255,255,.6);
+    text-shadow:0 1px 2px rgba(60,50,40,.45), 0 3px 8px rgba(40,30,20,.25); font-family:var(--serif); line-height:1; white-space:nowrap; cursor:pointer;
   }
   .sizes button[data-size="14"]{font-size:12px}
   .sizes button[data-size="20"]{font-size:14px}
   .sizes button[data-size="26"]{font-size:16px}
-  .sizes button[aria-pressed="true"]{-webkit-backdrop-filter:brightness(.5); backdrop-filter:brightness(.5); border-color:#fff; color:#fff}
-  .sizes button.peeling{-webkit-backdrop-filter:none; backdrop-filter:none; border-color:transparent; color:transparent}
+  .sizes button[aria-pressed="true"]{background:rgba(255,255,255,.7); border-color:#fff; color:#fff}
+  .sizes button.peeling{background:transparent; text-shadow:none; border-color:transparent; color:transparent}
   .sizes button:focus-visible{outline:2px solid #fff; outline-offset:2px}
   body.sizing .copyright{visibility:hidden}            /* the picker sits where the line would be */
   /* messages stay above the picker, not behind the keyboard; dark, since they lie over the white card */
@@ -942,7 +942,7 @@
   addEventListener('resize', centerText);
 
   // ---------- Letter size (small 14 / medium 20 / large 26, Figma units) ----------
-  // A row of small buttons right above the keyboard, there only while writing.
+  // A row of small buttons right under the card, there only while writing (keyboard open).
   // how the size travels in the card link (none: small). 'm' was 17 in cards sent before; 20 was, and stays, 'l'
   const SIZE_KEY = { 20:'l', 26:'xl' };
   const sizes = $('sizes'), vv = window.visualViewport;
@@ -988,9 +988,7 @@
       }
       b.classList.remove('peeling');                        // read the look it has when stuck (it may just have been picked)
       const c = getComputedStyle(b);
-      Object.assign(front.style, { border:`1px solid ${c.borderTopColor}`, borderRadius:c.borderTopLeftRadius, color:c.color });
-      const multiply = c.backdropFilter || c.webkitBackdropFilter;
-      front.style.webkitBackdropFilter = multiply; front.style.backdropFilter = multiply;
+      Object.assign(front.style, { background:c.backgroundColor, border:`1px solid ${c.borderTopColor}`, borderRadius:c.borderTopLeftRadius, color:c.color, textShadow:c.textShadow });
       const radius = parseFloat(c.borderTopLeftRadius) || 0;
       b.classList.add('peeling');
       drawSticker(front, back, b.offsetWidth, b.offsetHeight, u, radius, 7);
@@ -1009,13 +1007,13 @@
     fullH = Math.max(fullH, h);
     const writing = document.activeElement === letter && !letter.readOnly;
     const keyboard = fullH - h > 120;
-    const desktop = matchMedia('(hover:hover) and (pointer:fine)').matches;   // no on-screen keyboard: sits above Send
+    const desktop = matchMedia('(hover:hover) and (pointer:fine)').matches;   // no on-screen keyboard: shown while writing
     const show = writing && (keyboard || desktop);
     if (show !== wanted) stickSizes(show);
     document.body.classList.toggle('sizing', show);
-    if (!show) return;
-    const bottom = keyboard ? off + h : send.getBoundingClientRect().top;
-    const top = Math.round(bottom - sizes.offsetHeight - 8);
+    if (!show && stuck <= 0) return;
+    // 20 under the card; only if the keyboard leaves less room than that, just above the keyboard
+    const top = Math.round(Math.min(holder.getBoundingClientRect().bottom + 20, off + h - sizes.offsetHeight - 6));
     sizes.style.transform = `translate(-50%, ${top}px)`;
     document.body.style.setProperty('--toastTop', `${top - 48}px`);
   }
