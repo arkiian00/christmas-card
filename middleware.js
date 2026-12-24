@@ -13,10 +13,21 @@ const KEEP_SECONDS = 365 * 24 * 60 * 60;
 const ID = /^[A-Za-z0-9]{10}$/;
 const THEME_KEYS = ['wishes', 'birthday', 'newyear'], SIZE_KEYS = ['l', 'xl'];
 
+// Vercel may put a prefix before the names of the store's address and key (STORAGE_KV_REST_API_URL, …)
+function store() {
+  const env = process.env;
+  const names = new Set(['', 'STORAGE_', 'UPSTASH_REDIS_REST_', 'UPSTASH_REDIS_', 'REDIS_', 'KV_']
+    .flatMap(p => [p + 'KV_REST_API_URL', p + 'UPSTASH_REDIS_REST_URL']).concat(Object.keys(env)));
+  for (const n of names) {
+    if (!/(KV_REST_API|REDIS_REST)_URL$/.test(n)) continue;
+    const base = env[n], token = env[n.replace(/URL$/, 'TOKEN')];
+    if (base && token && base.startsWith('http')) return { base, token };
+  }
+  throw new Error(env.REDIS_URL || env.STORAGE_REDIS_URL ? 'setup-other-redis' : 'setup-not-connected');
+}
+
 async function redis(commands) {
-  const base = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!base || !token) throw new Error('no store connected');
+  const { base, token } = store();
   const res = await fetch(base.replace(/\/$/, '') + '/pipeline', {
     method: 'POST', headers: { authorization: `Bearer ${token}` },
     body: JSON.stringify(commands), signal: AbortSignal.timeout(4000),
@@ -63,7 +74,7 @@ async function keepCard(request, url) {
       if (ok === 'OK') return answer(200, { path: '/c-' + id });
     }
     return answer(503, { error: 'store' });
-  } catch (_) { return answer(503, { error: 'store' }); }           // the page then shares the long link instead
+  } catch (e) { return answer(503, { error: /^setup-/.test(e.message) ? e.message : 'store' }); }           // the page then shares the long link instead
 }
 
 function sorryPage(status, korean) {
