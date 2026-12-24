@@ -6,7 +6,7 @@
   // a card link from before the move (…/index.html?m=…, now this page) still opens the card
   if (new URLSearchParams(location.search).has('m')) location.replace('card' + (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '.html' : '') + location.search);
 </script>
-<meta name="build" content="2026-12-24-21">
+<meta name="build" content="2026-12-24-22">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -1049,6 +1049,22 @@
     if (SIZE_KEY[size]) url.searchParams.set('s', SIZE_KEY[size]);  // letter size (none: small)
     return url.toString();
   }
+  // Short link: the server keeps the letter and gives back …/c-XXXXXXXXXX. If that fails or takes too long,
+  // the long link (the letter inside the address) is shared instead, so sharing never stops.
+  const shortOf = new Map();                                  // the same card shared again keeps its link
+  async function shortLink(long){
+    if (shortOf.has(long)) return shortOf.get(long);
+    const q = Object.fromEntries(new URL(long).searchParams);
+    try {
+      const res = await fetch(new URL('api/card', location.href), {
+        method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(q), signal:AbortSignal.timeout(3500) });
+      const { path } = await res.json();
+      if (!res.ok || !/^\/c-[A-Za-z0-9]{10}$/.test(path)) return long;
+      const url = new URL(path, location.href).href;
+      shortOf.set(long, url);
+      return url;
+    } catch (_) { return long; }
+  }
 
   let t;
   function flash(msg){
@@ -1077,9 +1093,12 @@
     // While sharing is open, the back button means "not yet": a history step is added for it.
     const p = pending = { cancelled:false };
     history.pushState({ sharing:1 }, '');
+    const link = shortLink(cardLink(text));                 // made while the card is being sealed
     await sealCard(false, true);
     if (p.cancelled){ newLetter(true); return; }            // went back while it was being sealed
-    shareCard(text, cardLink(text), p);
+    const url = await link;
+    if (p.cancelled || p !== pending) return;               // went back while waiting: the card is already coming out
+    shareCard(text, url, p);
   });
 
   // ---------- Sharing, and backing out of it ----------

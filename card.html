@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-24-21">
+<meta name="build" content="2026-12-24-22">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -342,6 +342,8 @@
 <div class="copyright">Copyright © arki_ian_0</div>
 
 <script>
+  // the letter, theme and size: from the address (long link), or put in by the server (short link /c-…)
+  window.CARD_PARAMS = new URLSearchParams(window.CARD_QUERY || location.search);
   // which postcard: ?t=wishes | birthday | newyear (no t: the Christmas card)
   window.THEME = (() => {
     const T = {
@@ -350,7 +352,7 @@
       birthday: { title:'Happy Birthday',  file:'-birthday', ko:'생일 축하 엽서가 도착했어요 🎂',        en:'A birthday postcard has arrived 🎂' },
       newyear:  { title:'Happy New Year',  file:'-newyear',  ko:'새해 인사 엽서가 도착했어요 🎉',        en:"A New Year's postcard has arrived 🎉" },
     };
-    const key = new URLSearchParams(location.search).get('t');
+    const key = window.CARD_PARAMS.get('t');
     const t = T[key] || T.christmas;
     const f = t.file;
     t.line = /^ko\b/i.test(navigator.language || '') ? t.ko : t.en;
@@ -371,12 +373,12 @@
   const $ = id => document.getElementById(id);
 
   // letter size picked by the sender: ?s=l (20) or ?s=xl (26); none = 14; m (17) is in cards sent before
-  const LETTER_SIZE = { m:17, l:20, xl:26 }[new URLSearchParams(location.search).get('s')] || 14;
+  const LETTER_SIZE = { m:17, l:20, xl:26 }[window.CARD_PARAMS.get('s')] || 14;
   $('message').style.setProperty('--fs', LETTER_SIZE);
 
   // letter written on the writing page (index.html) arrives as ?m=<base64url UTF-8>
   try {
-    const m = new URLSearchParams(location.search).get('m');
+    const m = window.CARD_PARAMS.get('m');
     if (m){
       const bin = atob(m.replace(/-/g, '+').replace(/_/g, '/'));
       $('message').textContent = new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
