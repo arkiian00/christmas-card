@@ -8,7 +8,7 @@ export const config = { matcher: ['/', '/card', '/api/card', '/(c-[A-Za-z0-9]+)'
 
 // ---------- Short links ----------
 // The letter is kept in the Redis store connected to this project in Vercel (its address and key are set there,
-// never in this file; a new connection takes effect at the next upload). Each card is deleted by itself after a year.
+// never in this file; a new connection takes effect at the next deployment). Each card is deleted by itself after a year.
 const KEEP_SECONDS = 365 * 24 * 60 * 60;
 const ID = /^[A-Za-z0-9]{10}$/;
 const THEME_KEYS = ['wishes', 'birthday', 'newyear'], SIZE_KEYS = ['l', 'xl'];
