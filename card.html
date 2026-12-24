@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="build" content="2026-12-24-22">
+<meta name="build" content="2026-12-24-23">
 <meta http-equiv="Cache-Control" content="no-cache">
 <script>
   // a phone may keep an older copy of this page for a while (the host allows 10 minutes, some apps longer).
@@ -863,6 +863,22 @@
     u.searchParams.delete('v'); u.searchParams.delete('nc'); u.hash = '';
     return u.href;
   }
+  // A card opened by its long link (the letter inside the address) is shared on by a short one: the server keeps
+  // the letter and gives back …/c-XXXXXXXXXX. If that fails or takes too long, the long link is shared as before.
+  let shortUrl = '';
+  async function shareUrl(){
+    if (shortUrl) return shortUrl;
+    const long = cardUrl(), q = window.CARD_PARAMS;
+    if (window.CARD_QUERY || !q.get('m')) return long;       // already short, or no letter to keep
+    try {
+      const res = await fetch(new URL('api/card', location.href), {
+        method:'POST', headers:{ 'content-type':'application/json' }, signal:AbortSignal.timeout(2500),
+        body:JSON.stringify({ m:q.get('m').replace(/=+$/, ''), t:q.get('t') || undefined, s:q.get('s') || undefined }) });
+      const { path } = await res.json();
+      if (res.ok && /^\/c-[A-Za-z0-9]{10}$/.test(path)) return shortUrl = new URL(path, location.href).href;
+    } catch (_) {}
+    return long;
+  }
   const KAKAO_KEY = '';          // same as the writing page: empty = the KakaoTalk button copies the link
   const KAKAO_SDK = { src:'https://t1.kakaocdn.net/kakao_js_sdk/2.8.1/kakao.min.js',
                       integrity:'sha384-OL+ylM/iuPLtW5U3XcvLSGhE8JzReKDank5InqlHGWPhb4140/yrBw0bg0y7+C9J' };
@@ -920,9 +936,14 @@
     }
     closeSheet();
   });
+  let sharing = false;
   $('share').addEventListener('click', async e => {
     e.stopPropagation();
-    const url = cardUrl(), data = { title:THEME.title, text:THEME.line, url };
+    if (sharing) return;                                     // a second tap while the link is being made
+    sharing = true;
+    const url = await shareUrl();
+    sharing = false;
+    const data = { title:THEME.title, text:THEME.line, url };
     if (navigator.share && (!navigator.canShare || navigator.canShare(data))){
       try { await navigator.share(data); return; }
       catch (err) { if (err.name === 'AbortError') return; }

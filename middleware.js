@@ -11,7 +11,7 @@ export const config = { matcher: ['/', '/card', '/api/card', '/(c-[A-Za-z0-9]+)'
 // never in this file; a new connection takes effect at the next deployment). Each card is deleted by itself after a year.
 const KEEP_SECONDS = 365 * 24 * 60 * 60;
 const ID = /^[A-Za-z0-9]{10}$/;
-const THEME_KEYS = ['wishes', 'birthday', 'newyear'], SIZE_KEYS = ['l', 'xl'];
+const THEME_KEYS = ['wishes', 'birthday', 'newyear'], SIZE_KEYS = ['m', 'l', 'xl'];   // m: cards sent before the sizes changed
 
 // Vercel may put a prefix before the names of the store's address and key (STORAGE_KV_REST_API_URL, …)
 function store() {
